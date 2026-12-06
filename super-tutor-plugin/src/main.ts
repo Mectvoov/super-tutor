@@ -139,7 +139,10 @@ export default class ClaudianPlugin extends Plugin {
     // `pagehide` runs at both, unlike `beforeunload`, which also fires for a link navigation Obsidian cancels;
     // workspace `quit` covers a quit whose save task never settles, where the page is never hidden.
     window.addEventListener('pagehide', terminateAppProcesses);
-    this.appProcessQuitRef = this.app.workspace.on('quit', () => terminateAppProcesses());
+    this.appProcessQuitRef = this.app.workspace.on('quit', () => {
+      this.interactiveSurfaces?.freezeWorkspace();
+      terminateAppProcesses();
+    });
     try {
       this.applicationLoad = StartupProfiler.runAsync('settings-load', () => this.loadApplication());
       try {
@@ -156,7 +159,18 @@ export default class ClaudianPlugin extends Plugin {
       addIcon(SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG);
       const surfaceFolder = '.super-tutor/interactive-surfaces';
       const interactive = new InteractiveSurfaceRuntime(this.app, {
-        activeSession: () => this.api.getActiveSessionId(),
+        activeSession: () => {
+          const focused = this.api.getActiveSessionId();
+          if (focused) return focused;
+          const sessions = new Set(this.app.workspace.getLeavesOfType(VIEW_TYPE_CLAUDIAN)
+            .map(({ view }) => view instanceof ClaudianView ? view.getActiveTab()?.conversationId : null)
+            .filter((session): session is string => typeof session === 'string' && !!session));
+          return sessions.size === 1 ? [...sessions][0] : null;
+        },
+        readReply: session => this.sessionMessaging.readLastReply(session),
+        sessions: async () => (await this.api.listSessions()).sessions.map(session => ({
+          id: session.sessionId, title: session.title,
+        })),
         activeProfile: () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default',
         learning: () => this.tutorRuntime.services.learningManagement,
         read: async key => {
@@ -183,7 +197,9 @@ export default class ClaudianPlugin extends Plugin {
         },
       });
       this.interactiveSurfaces = interactive;
+      this.registerDomEvent(window, 'pagehide', () => interactive.freezeWorkspace());
       this.registerView(SURFACE_VIEW, leaf => new InteractiveSurfaceView(leaf, interactive));
+      this.app.workspace.onLayoutReady(() => { void interactive.restoreWorkspace().catch(() => undefined); });
       this.registerMarkdownCodeBlockProcessor(SURFACE_FENCE, (text, el, context) => context.addChild(interactive.createInline(el, text)));
       this.addCommand({
         id: 'open-saved-interactive',
@@ -361,6 +377,7 @@ export default class ClaudianPlugin extends Plugin {
   }
 
   onunload(): void {
+    this.interactiveSurfaces?.freezeWorkspace();
     this.lifetime.abort();
     removeIcon(SUPER_TUTOR_ICON);
     window.removeEventListener('pagehide', terminateAppProcesses);
@@ -467,6 +484,7 @@ export default class ClaudianPlugin extends Plugin {
         this.app.workspace.trigger(CLAUDIAN_TURN_ENDED_EVENT, { sessionId } satisfies ClaudianTurnEndedEvent);
       },
       onSessionSignal: (sessionId, signal) => {
+        this.interactiveSurfaces?.noteTurnSignal(sessionId);
         const event = toClaudianWorkspaceEvent(sessionId, signal);
         this.app.workspace.trigger(event.name, event.payload);
       },
@@ -495,6 +513,7 @@ export default class ClaudianPlugin extends Plugin {
       notifyConversationListChanged: () => this.chatViews.notifyConversationListChanged(),
     });
     this.tutorRuntime = await createTutorRuntimeComposition({
+      onLearnerProfileChanged: profile => this.interactiveSurfaces?.profileChanged(profile),
       storage: domains.storage,
       providerHost: this.providerHost,
       getFallbackProviders: () => settings.getCommittedSettings().tutorFallbackProviders ?? [],

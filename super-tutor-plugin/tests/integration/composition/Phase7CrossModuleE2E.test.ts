@@ -232,6 +232,23 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
     await restarted.services.platformManagement!.setModuleEnabled('memory-l1-l3', true);
     const writeAllowed = await restarted.services.writeMemory!({ text: 'Allowed after re-enable' }, ac.signal);
     expect(writeAllowed.status).toBe('written');
+
+    const beforePromotion = lm.listTopics().length;
+    const [promoted, duplicatePromotion] = await Promise.all([
+      lm.promoteTemporaryQuestion!('Interactive power rule', temporary, '2x', 1, surfaceSignal),
+      lm.promoteTemporaryQuestion!('Interactive power rule', temporary, '2x', 1, surfaceSignal),
+    ]);
+    expect(promoted.id).toBe(duplicatePromotion.id);
+    expect(lm.listTopics()).toHaveLength(beforePromotion + 1);
+    expect(lm.evaluateTopicMastery(promoted.id)).not.toHaveLength(0);
+    const restartedPromotion = await createComposition();
+    const reattempt = await restartedPromotion.services.learningManagement!.promoteTemporaryQuestion!(
+      'Interactive power rule', temporary, '2x', 1, surfaceSignal,
+    );
+    expect(reattempt.id).toBe(promoted.id);
+    const ledger = await adapter.read('.super-tutor/learning/ledger.json');
+    expect(ledger.match(new RegExp(`"attemptId": "surface_${temporary.interactionId}"`, 'g'))).toHaveLength(1);
+
   });
 });
 

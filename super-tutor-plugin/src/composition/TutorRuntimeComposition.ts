@@ -340,6 +340,7 @@ export async function createTutorRuntimeComposition(options: {
   readonly vaultPort?: ObsidianVaultPort;
   readonly vaultConfigDir?: string;
   readonly tutorModelExecutor?: TutorModelExecutor;
+  readonly onLearnerProfileChanged?: (profileId: string) => void;
 }): Promise<TutorRuntimeComposition> {
   const baseAdapter = options.storage.getAdapter();
   const moduleRegistry = createDefaultModuleRegistry();
@@ -863,6 +864,7 @@ export async function createTutorRuntimeComposition(options: {
     switchLearnerProfile: async (profileId) => {
       const switched = await partnersAndProfiles.switchLearnerProfile(profileId);
       activeProfileId = switched.id;
+      options.onLearnerProfileChanged?.(activeProfileId);
       await reloadProfileScopedStores();
       return switched;
     },

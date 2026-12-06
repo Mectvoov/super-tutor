@@ -7,7 +7,7 @@ export interface BoardNode {
   readonly x: number;
   readonly y: number;
   readonly text: string;
-  readonly shape?: 'note' | 'circle';
+  readonly shape?: 'note' | 'rect' | 'circle';
 }
 export interface BoardLink { readonly from: string; readonly to: string }
 export interface BoardPoint { readonly x: number; readonly y: number }
@@ -61,7 +61,7 @@ const point = (value: unknown): value is BoardPoint => own(value) && num(value.x
 
 function boardNode(value: unknown): value is BoardNode {
   return own(value) && allowed(value, ['id', 'x', 'y', 'text', 'shape']) && point(value)
-    && key(value.id) && limited(value.text, 100) && (value.shape === undefined || value.shape === 'note' || value.shape === 'circle');
+    && key(value.id) && limited(value.text, 100) && (value.shape === undefined || value.shape === 'note' || value.shape === 'rect' || value.shape === 'circle');
 }
 
 function boardLink(value: unknown, ids: ReadonlySet<string>): value is BoardLink {
@@ -196,21 +196,88 @@ export const SURFACE_FENCE = 'super-tutor-surface';
 
 export const SURFACE_PROMPT = [
   'For interactive learning in Super Tutor, optionally emit a closed super-tutor-surface Markdown fence containing one JSON object.',
-  'Use version:1, a unique id of letters/numbers/underscore/hyphen, optional title, and one supported kind.',
+  'Separate closed component fences with blank lines. Use version:1, a unique id of letters/numbers/underscore/hyphen, optional title, and one supported kind.',
   'descent: optional learningRate between 0.01 and 0.99 and start between -10 and 10. It visualizes gradient descent on x².',
   'quiz: optional subject and topicId. With no learning path the learner can try a temporary question. The host generates and assesses questions through the learning engine. Do not put an answer into the component.',
-  'whiteboard: optional nodes [{id,x,y,text,shape}] in a 600×340 space and links [{from,to}] between node ids.',
+  'whiteboard: optional nodes [{id,x,y,text,shape}] (shape is note, rect, or circle) in a 600×340 space and links [{from,to}] between node ids.',
   'mermaid: diagram string containing plain Mermaid syntax without links, HTML or directives.',
   'chart or simulation: simulation={domain:[min,max],samples:2..160,parameters:[{name,label,min,max,step,value}], series:[{label,expression}]}.',
   'Expressions use numeric constants, x, a declared parameter name, or arrays with operators add,sub,mul,div,pow,sin,cos,abs,sqrt first. simulation can also contain safe markup with {{parameter}} placeholders.',
   'A learner follow-up includes a structured event with component id, revision, event id, definition and state. To change the same component, emit a version 1 kind update fence containing eventId, revision, and a full replacement description as surface. Preserve its id and kind. Do not send unsolicited updates.',
+  'For an existing whiteboard include operations (maximum 32): {op:add-node,node:{id,x,y,text,shape}}, {op:edit-node,id,x?,y?,text?,shape?}, {op:remove-node,id}, {op:add-link,from,to}, or {op:remove-link,from,to}. Quote all names and preserve unrelated learner shapes and ink. An operations update is atomic.',
+  'For an existing chart or simulation include parameters as an object with only changed parameter names and numeric values within the supplied bounds. Include the complete existing surface definition, with edits only where needed.',
   'Never provide executable code. Learner actions are sent explicitly.',
 ].join('\n');
+
+export type BoardOperation =
+  | { readonly op: 'add-node'; readonly node: BoardNode }
+  | { readonly op: 'edit-node'; readonly id: string; readonly x?: number; readonly y?: number; readonly text?: string; readonly shape?: BoardNode['shape'] }
+  | { readonly op: 'remove-node'; readonly id: string }
+  | { readonly op: 'add-link' | 'remove-link'; readonly from: string; readonly to: string };
+
+function boardOperation(value: unknown): value is BoardOperation {
+  if (!own(value)) return false;
+  switch (value.op) {
+    case 'add-node': return allowed(value, ['op', 'node']) && boardNode(value.node);
+    case 'remove-node': return allowed(value, ['op', 'id']) && key(value.id);
+    case 'edit-node':
+      return allowed(value, ['op', 'id', 'x', 'y', 'text', 'shape']) && key(value.id)
+        && (value.x === undefined || num(value.x, 0, 600)) && (value.y === undefined || num(value.y, 0, 340))
+        && (value.text === undefined || limited(value.text, 100))
+        && (value.shape === undefined || value.shape === 'note' || value.shape === 'rect' || value.shape === 'circle');
+    case 'add-link':
+    case 'remove-link':
+      return allowed(value, ['op', 'from', 'to']) && key(value.from) && key(value.to) && value.from !== value.to;
+    default: return false;
+  }
+}
+
+export function updateBoard(before: BoardDrawing, operations: readonly BoardOperation[]): BoardDrawing | null {
+  const nodes = new Map(before.nodes.map(node => [node.id, node]));
+  let links = [...before.links];
+  for (const operation of operations) {
+    if (!boardOperation(operation)) return null;
+    switch (operation.op) {
+      case 'add-node':
+        if (nodes.has(operation.node.id)) return null;
+        nodes.set(operation.node.id, operation.node);
+        break;
+      case 'edit-node': {
+        const existing = nodes.get(operation.id);
+        if (!existing) return null;
+        const { op: _op, ...fields } = operation;
+        nodes.set(existing.id, { ...existing, ...fields });
+        break;
+      }
+      case 'remove-node':
+        if (!nodes.delete(operation.id)) return null;
+        links = links.filter(link => link.from !== operation.id && link.to !== operation.id);
+        break;
+      case 'add-link':
+      case 'remove-link': {
+        if (!nodes.has(operation.from) || !nodes.has(operation.to)) return null;
+        const same = (link: BoardLink) => link.from === operation.from && link.to === operation.to;
+        if (operation.op === 'remove-link') links = links.filter(link => !same(link));
+        else if (!links.some(same)) links.push({ from: operation.from, to: operation.to });
+        break;
+      }
+    }
+  }
+  const result = { nodes: [...nodes.values()], links, strokes: before.strokes };
+  return drawing(result) ? result : null;
+}
+
+export function surfaceFences(markdown: string): string[] {
+  return [...markdown.matchAll(/^\x60\x60\x60super-tutor-surface[ \t]*\r?\n([\s\S]*?)^\x60\x60\x60[ \t]*(?=\r?$)/gm)]
+    .map(match => match[1]);
+}
 
 export interface SurfaceUpdate {
   readonly eventId: string;
   readonly revision: number;
   readonly surface: SurfaceDescription;
+  readonly operations?: readonly BoardOperation[];
+  readonly parameters?: ParameterValues;
 }
 
 export function decodeSurfaceUpdate(text: string): SurfaceUpdate | null {
@@ -218,11 +285,21 @@ export function decodeSurfaceUpdate(text: string): SurfaceUpdate | null {
   try {
     const value: unknown = JSON.parse(text);
     if (!own(value) || value.version !== 1 || value.kind !== 'update'
-      || !allowed(value, ['version', 'kind', 'eventId', 'revision', 'surface'])
+      || !allowed(value, ['version', 'kind', 'eventId', 'revision', 'surface', 'operations', 'parameters'])
       || !key(value.eventId) || !num(value.revision, 0, Number.MAX_SAFE_INTEGER)
       || !Number.isInteger(value.revision)) return null;
     const surface = decodeSurfaceValue(value.surface);
-    return surface ? { eventId: value.eventId, revision: value.revision, surface } : null;
+    if (!surface) return null;
+    const { operations, parameters } = value;
+    if (operations !== undefined && (surface.kind !== 'whiteboard' || !Array.isArray(operations)
+      || operations.length < 1 || operations.length > 32 || !operations.every(boardOperation))) return null;
+    if (parameters !== undefined) {
+      if ((surface.kind !== 'chart' && surface.kind !== 'simulation') || !own(parameters) || !Object.entries(parameters).every(([name, value]) =>
+        surface.simulation.parameters.some(parameter => parameter.name === name && num(value, parameter.min, parameter.max)))) return null;
+    }
+    return { eventId: value.eventId, revision: value.revision, surface,
+      ...(operations ? { operations: operations } : {}),
+      ...(parameters ? { parameters: parameters as ParameterValues } : {}) };
   } catch {
     return null;
   }
@@ -233,4 +310,18 @@ export function canApplySurfaceUpdate(
   update: SurfaceUpdate,
 ): boolean {
   return current.eventId === update.eventId && current.revision === update.revision && current.kind === update.surface.kind;
+}
+
+export function stateAfterSurfaceUpdate(before: SurfaceState, update: SurfaceUpdate): SurfaceState | null {
+  const surface = update.surface;
+  if (surface.kind === 'whiteboard' && before.kind === 'whiteboard') {
+    const next = update.operations ? updateBoard(before.drawing, update.operations) : null;
+    // A board revision must name precise edits to the current drawing; replaying
+    // the model's original description would discard edits made by the learner.
+    return next ? reduceSurfaceState(before, { type: 'board-edit', drawing: next }) : null;
+  }
+  if ((surface.kind === 'chart' || surface.kind === 'simulation') && before.kind === surface.kind) {
+    return { kind: surface.kind, values: parameterValues(surface.simulation, { ...before.values, ...update.parameters }) };
+  }
+  return surface.kind === before.kind ? initialSurfaceState(surface) : null;
 }

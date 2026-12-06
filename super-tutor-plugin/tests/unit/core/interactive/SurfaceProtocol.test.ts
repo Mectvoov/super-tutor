@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { gradeDeterministically } from '@/core/assessment/DeterministicGrader';
-import { canApplySurfaceUpdate, decodeSurface, decodeSurfaceUpdate, descentPoints, reduceSurfaceState } from '@/core/interactive/SurfaceProtocol';
+import { canApplySurfaceUpdate, decodeSurface, decodeSurfaceUpdate, descentPoints, reduceSurfaceState, stateAfterSurfaceUpdate, surfaceFences, updateBoard } from '@/core/interactive/SurfaceProtocol';
 
 describe('interactive surface protocol', () => {
   it('accepts only supported declarative payloads and bounded numbers', () => {
@@ -40,4 +40,55 @@ it('binds AI replacement to the issued event and exact revision', () => {
   expect(canApplySurfaceUpdate({ revision: 3, eventId: 'event-a', kind: 'chart' }, patch)).toBe(false);
   expect(decodeSurfaceUpdate(JSON.stringify({ version: 2, kind: 'update', eventId: 'event-a', revision: 3,
     surface: { version: 1, id: 'board', kind: 'whiteboard' } }))).toBeNull();
+});
+
+it('applies board operations atomically and preserves unrelated user shapes and ink', () => {
+  const original = {
+    nodes: [
+      { id: 'a', x: 30, y: 50, text: 'First' },
+      { id: 'b', x: 90, y: 50, text: 'Second' },
+      { id: 'user', x: 90, y: 100, text: 'Learner note' },
+    ],
+    links: [{ from: 'a', to: 'b' }],
+    strokes: [[{ x: 30, y: 50 }, { x: 32, y: 50 }]],
+  };
+  const changed = updateBoard(original, [
+    { op: 'edit-node', id: 'a', x: 110, text: 'Edited' },
+    { op: 'remove-node', id: 'b' },
+    { op: 'add-node', node: { id: 'new', x: 140, y: 30, text: 'AI addition' } },
+    { op: 'add-link', from: 'a', to: 'new' },
+  ])!;
+  expect(changed.nodes).toEqual([
+    { id: 'a', x: 110, y: 50, text: 'Edited' },
+    original.nodes[2],
+    { id: 'new', x: 140, y: 30, text: 'AI addition' },
+  ]);
+  expect(changed.links).toEqual([{ from: 'a', to: 'new' }]);
+  expect(changed.strokes).toBe(original.strokes);
+  expect(updateBoard(original, [{ op: 'remove-node', id: 'a' }, { op: 'add-link', from: 'a', to: 'b' }])).toBeNull();
+  expect(original.nodes).toHaveLength(3);
+});
+
+it('changes only named simulation parameters within the schema bounds', () => {
+  const surface = {
+    version: 1, id: 'simulation', kind: 'simulation',
+    simulation: {
+      samples: 3, domain: [0, 2],
+      parameters: ['a', 'b'].map(name => ({ name, label: name, min: 0, max: 8, step: 1, value: 2 })),
+      series: [{ label: 'Result', expression: ['add', 'a', 'b'] }],
+    },
+  };
+  const input = { version: 1, kind: 'update', eventId: 'e', revision: 2, surface, parameters: { a: 7 } };
+  const update = decodeSurfaceUpdate(JSON.stringify(input))!;
+  expect(stateAfterSurfaceUpdate({ kind: 'simulation', values: { a: 3, b: 6 } }, update))
+    .toEqual({ kind: 'simulation', values: { a: 7, b: 6 } });
+  expect(decodeSurfaceUpdate(JSON.stringify({ ...input, parameters: { a: 9 } }))).toBeNull();
+  expect(decodeSurfaceUpdate(JSON.stringify({ ...input, parameters: { undefinedVariable: 3 } }))).toBeNull();
+});
+
+it('captures only finished components from a settled reply', () => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const valid = '{"version":1,"id":"captured","kind":"whiteboard"}';
+  expect(surfaceFences(['Explanation', fence + 'super-tutor-surface', valid, fence,
+    fence + 'super-tutor-surface', '{"unfinished":true}'].join('\n'))).toEqual([valid + '\n']);
 });

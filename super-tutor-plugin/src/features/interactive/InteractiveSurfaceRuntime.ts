@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto';
 import { CategoryScale, Chart, LinearScale, LineController, LineElement, PointElement, Tooltip } from 'chart.js';
 import { type App, type Component, ItemView, MarkdownRenderChild, MarkdownRenderer, Modal, type WorkspaceLeaf } from 'obsidian';
 
+import { simulate } from '@/core/interactive/Simulation';
 import {
   canApplySurfaceUpdate, decodeSurface, decodeSurfaceUpdate, decodeSurfaceValue, descentPoints, initialSurfaceState, reduceSurfaceState,
-  restoreSurfaceState, type SurfaceAction, type SurfaceDescription, type SurfaceState, type SurfaceUpdate,
+  restoreSurfaceState, stateAfterSurfaceUpdate, type SurfaceAction, type SurfaceDescription, surfaceFences, type SurfaceState, type SurfaceUpdate,
 } from '@/core/interactive/SurfaceProtocol';
 import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
 
@@ -18,6 +19,14 @@ export const SURFACE_VIEW = 'super-tutor-surface';
 
 interface SurfaceOwner { readonly session: string; readonly message: string; readonly profile: string }
 interface SurfaceInput { readonly surface: SurfaceDescription; readonly owner: SurfaceOwner }
+function decodeSurfaceInput(value: unknown): SurfaceInput | null {
+  const input = value as Partial<SurfaceInput> | null;
+  const surface = decodeSurfaceValue(input?.surface);
+  const owner = input?.owner;
+  return surface && owner && [owner.message, owner.session, owner.profile].every(part => typeof part === 'string' && part.length <= 200)
+    ? { surface, owner } : null;
+}
+
 interface SurfaceHost {
   activeSession(): string | null;
   activeProfile(): string;
@@ -27,6 +36,8 @@ interface SurfaceHost {
   send(session: string, text: string): Promise<void>;
   cancel(session: string): Promise<void>;
   openLearning(): void;
+  readReply(session: string): Promise<string>;
+  sessions(): Promise<readonly { readonly id: string; readonly title: string }[]>;
 }
 
 const scopeKey = (parts: readonly string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
@@ -42,6 +53,7 @@ interface Retained {
   readonly owner: SurfaceOwner;
   lastSent?: number;
   state: SurfaceState;
+  captured: boolean;
   ready: Promise<void>;
   saved: Promise<void>;
   owners: number;
@@ -50,7 +62,11 @@ interface Retained {
 
 export class InteractiveSurfaceRuntime {
   readonly #states = new Map<string, Retained>();
+  readonly #turnProfiles = new Map<string, string>();
+  readonly #profileViews = new Set<(profile: string) => void>();
   readonly #indexSaves = new Map<string, Promise<void>>();
+  #workspaceFrozen = false;
+  readonly #workspaceRemovals = new Map<string, number>();
 
   constructor(private readonly app: App, private readonly host: SurfaceHost) {}
 
@@ -59,7 +75,7 @@ export class InteractiveSurfaceRuntime {
     const cached = this.#states.get(key);
     if (cached) return cached;
     const entry: Retained = {
-      surface: input.surface, revision: 0, owner: input.owner, state: initialSurfaceState(input.surface),
+      surface: input.surface, revision: 0, owner: input.owner, captured: false, state: initialSurfaceState(input.surface),
       ready: Promise.resolve(), saved: Promise.resolve(), owners: 0, subscribers: new Set(),
     };
     entry.ready = this.host.read(key).then(async value => {
@@ -74,6 +90,7 @@ export class InteractiveSurfaceRuntime {
       if (surface?.id === input.surface.id && typeof stored?.revision === 'number' && Number.isSafeInteger(stored.revision)
         && stored.revision >= 0 && surface.kind === input.surface.kind) {
         entry.surface = surface;
+        entry.captured = true;
         entry.revision = stored.revision;
         if (typeof stored.pending === 'string') entry.pending = stored.pending;
         if (typeof stored.lastSent === 'number') entry.lastSent = stored.lastSent;
@@ -89,6 +106,7 @@ export class InteractiveSurfaceRuntime {
     const stored = { surface: entry.surface, state, revision: entry.revision, pending: entry.pending, lastSent: entry.lastSent };
     entry.saved = entry.saved.catch(() => undefined).then(async () => {
       await this.host.write(key, stored);
+      entry.captured = true;
       if (entry.owner.session) await this.remember(entry.owner, stored.surface).catch(() => undefined);
     });
     return entry.saved;
@@ -108,16 +126,87 @@ export class InteractiveSurfaceRuntime {
     }
   }
 
-  async openSaved(): Promise<void> {
-    const session = this.host.activeSession();
-    if (!session) throw new Error('Open a chat session first.');
+  freezeWorkspace(): void {
+    this.#workspaceFrozen = true;
+    for (const timeout of this.#workspaceRemovals.values()) window.clearTimeout(timeout);
+    this.#workspaceRemovals.clear();
+  }
+
+  closeWorkspaceLater(input: SurfaceInput): void {
+    if (this.#workspaceFrozen) return;
+    const identity = surfaceKey(input);
+    window.clearTimeout(this.#workspaceRemovals.get(identity));
+    const timeout = window.setTimeout(() => {
+      this.#workspaceRemovals.delete(identity);
+      const stillOpen = this.app.workspace.getLeavesOfType(SURFACE_VIEW).some(leaf => {
+        const state = decodeSurfaceInput(leaf.getViewState().state);
+        return state && surfaceKey(state) === identity;
+      });
+      if (!stillOpen) void this.rememberWorkspace(input, true).catch(() => undefined);
+    }, 1800);
+    this.#workspaceRemovals.set(identity, timeout);
+  }
+
+  async rememberWorkspace(input: SurfaceInput, remove = false): Promise<void> {
+    if (this.#workspaceFrozen || !input.owner.session || input.owner.profile !== this.host.activeProfile()) return;
+    const key = scopeKey([input.owner.profile, 'interactive-workspace-v1']);
+    const identity = surfaceKey(input);
+    const after = (this.#indexSaves.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+      if (this.#workspaceFrozen) return;
+      const value = await this.host.read(key);
+      const entries: readonly unknown[] = Array.isArray(value) ? value : [];
+      const current = entries.flatMap(entry => {
+        const decoded = decodeSurfaceInput(entry);
+        return decoded && decoded.owner.profile === input.owner.profile && surfaceKey(decoded) !== identity ? [decoded] : [];
+      });
+      await this.host.write(key, remove ? current : [...current, input]);
+    });
+    this.#indexSaves.set(key, after);
+    try { await after; } finally { if (this.#indexSaves.get(key) === after) this.#indexSaves.delete(key); }
+  }
+
+  async restoreWorkspace(): Promise<void> {
+    const profile = this.host.activeProfile();
+    const value = await this.host.read(scopeKey([profile, 'interactive-workspace-v1']));
+    const entries: readonly unknown[] = Array.isArray(value) ? value : [];
+    const opened = new Set(this.app.workspace.getLeavesOfType(SURFACE_VIEW).flatMap(leaf => {
+      const input = decodeSurfaceInput(leaf.getViewState().state);
+      return input ? [surfaceKey(input)] : [];
+    }));
+    for (const candidate of entries) {
+      if (this.#workspaceFrozen || profile !== this.host.activeProfile()) break;
+      const input = decodeSurfaceInput(candidate);
+      if (!input || input.owner.profile !== profile || !input.owner.session || opened.has(surfaceKey(input))) continue;
+      const leaf = this.app.workspace.getLeaf('tab');
+      await leaf.setViewState({ type: SURFACE_VIEW, active: false, state: { ...input } });
+      opened.add(surfaceKey(input));
+    }
+  }
+
+  async openSaved(selectedSession?: string): Promise<void> {
+    const session = selectedSession ?? this.host.activeSession();
+    if (!session) {
+      const choices = await this.host.sessions();
+      const picker = new Modal(this.app);
+      picker.setTitle('Choose a chat session');
+      if (!choices.length) picker.contentEl.createEl('p', { text: 'There are no chat sessions with saved work to open.' });
+      for (const choice of choices) {
+        const button = picker.contentEl.createEl('button', { text: choice.title || 'Untitled chat', attr: { type: 'button' } });
+        button.onclick = () => {
+          picker.close();
+          void this.openSaved(choice.id).catch(() => undefined);
+        };
+      }
+      picker.open();
+      return;
+    }
     const owner = { profile: this.host.activeProfile(), session, message: 'saved' };
     const indexed = await this.host.read(indexKey(owner));
     const modal = new Modal(this.app);
     modal.setTitle('Saved interactive components');
     const status = modal.contentEl.createDiv({ attr: { role: 'status' } });
     const open = async (id: string) => {
-      if (owner.profile !== this.host.activeProfile() || owner.session !== this.host.activeSession()) {
+      if (owner.profile !== this.host.activeProfile() || (!selectedSession && owner.session !== this.host.activeSession())) {
         status.setText('Return to the originating chat and learner profile first.');
         return;
       }
@@ -158,8 +247,10 @@ export class InteractiveSurfaceRuntime {
         revision: entry.revision, kind: entry.surface.kind, eventId: entry.pending,
       }, update)) return false;
       const before = { surface: entry.surface, state: entry.state, revision: entry.revision, pending: entry.pending };
+      const state = stateAfterSurfaceUpdate(entry.state, update);
+      if (!state) return false;
       entry.surface = update.surface;
-      entry.state = initialSurfaceState(update.surface);
+      entry.state = state;
       entry.revision++;
       entry.pending = undefined;
       try {
@@ -175,9 +266,51 @@ export class InteractiveSurfaceRuntime {
     }
   }
 
+  profileChanged(profile: string): void {
+    for (const check of this.#profileViews) check(profile);
+  }
+
+  noteTurnSignal(session: string): void {
+    if (this.#turnProfiles.has(session)) return;
+    if (this.#turnProfiles.size >= 128) {
+      const first = this.#turnProfiles.keys().next().value;
+      if (first !== undefined) this.#turnProfiles.delete(first);
+    }
+    this.#turnProfiles.set(session, this.host.activeProfile());
+  }
+
+  private async captureReply(session: string, profile: string): Promise<void> {
+    const reply = await this.host.readReply(session);
+    if (this.host.activeProfile() !== profile) return;
+    const owner = { session, profile, message: 'settled-reply' };
+    for (const text of surfaceFences(reply)) {
+      const update = decodeSurfaceUpdate(text);
+      if (update) {
+        await this.applyUpdate(owner, update);
+        continue;
+      }
+      const surface = decodeSurface(text);
+      if (!surface) continue;
+      const input = { surface, owner };
+      const key = surfaceKey(input);
+      const entry = this.acquire(input);
+      try {
+        await entry.ready;
+        if (!entry.captured) await this.persist(key, entry);
+      } finally {
+        if (!entry.owners && this.#states.get(key) === entry) this.#states.delete(key);
+      }
+    }
+  }
+
   finishTurn(session: string): void {
+    const profile = this.#turnProfiles.get(session);
+    this.#turnProfiles.delete(session);
     for (const entry of this.#states.values()) {
       if (entry.owner.session === session) entry.interruptible = undefined;
+    }
+    if (profile !== undefined) {
+      void this.captureReply(session, profile).catch(() => undefined);
     }
   }
 
@@ -253,6 +386,9 @@ export class InteractiveSurfaceRuntime {
     let cleanup: () => void = () => undefined;
     void entry.ready.then(() => {
       if (disposed) return;
+      if (!entry.captured && owner.session && owner.profile === this.host.activeProfile()) {
+        void this.persist(key, entry).catch(() => status.setText('The component could not be saved.'));
+      }
       const content = panel.createDiv();
       let mounted: SurfaceDescription | undefined;
       let refresh: (state: SurfaceState) => void = () => undefined;
@@ -318,11 +454,19 @@ export class InteractiveSurfaceRuntime {
         }
         const eventId = crypto.randomUUID();
         const next = entry.state;
+        const { surface: current } = entry;
+        const results = (next.kind === 'chart' || next.kind === 'simulation') && (current.kind === 'chart' || current.kind === 'simulation')
+          ? simulate(current.simulation, next.values).series.map(series => ({
+            label: series.label, initial: series.values[0] ?? null, final: series.values.at(-1) ?? null,
+          }))
+          : next.kind === 'descent' && current.kind === 'descent'
+            ? descentPoints(next.rate, current.start ?? 4, 4) : undefined;
         const event = {
           version: 1, eventId, session: owner.session, componentId: entry.surface.id, revision: entry.revision,
-          action: 'continue', surface: entry.surface,
+          action: 'continue', surface: entry.surface, ...(results ? { results } : {}),
           state: next.kind === 'quiz' ? { hintsUsed: next.progress?.hintsUsed, feedback: next.progress?.feedback }
-            : next.kind === 'whiteboard' ? { nodes: next.drawing.nodes, links: next.drawing.links, strokes: next.drawing.strokes.length } : next,
+            : next.kind === 'whiteboard' ? { nodes: next.drawing.nodes, links: next.drawing.links, inkCount: next.drawing.strokes.length,
+              inkPreview: next.drawing.strokes.slice(0, 8).map(stroke => stroke.filter((_, index) => index % Math.max(1, Math.ceil(stroke.length / 12)) === 0)) } : next,
         };
         entry.lastSent = entry.revision;
         entry.pending = eventId;
@@ -338,9 +482,10 @@ export class InteractiveSurfaceRuntime {
           .finally(() => { send.disabled = false; });
       };
     }).catch(() => { status.setText('Unable to restore the interactive component.'); });
-    return () => {
+    const dispose = () => {
       if (disposed) return;
       disposed = true;
+      this.#profileViews.delete(onProfileChanged);
       entry.owners--;
       cleanup();
       entry.subscribers.delete(update);
@@ -349,6 +494,14 @@ export class InteractiveSurfaceRuntime {
         if (!entry.owners && this.#states.get(key) === entry) this.#states.delete(key);
       });
     };
+    const onProfileChanged = (profile: string) => {
+      if (profile === owner.profile) return;
+      dispose();
+      panel.empty();
+      panel.createEl('p', { text: 'Reopen this component in the originating learner profile.' });
+    };
+    this.#profileViews.add(onProfileChanged);
+    return dispose;
   }
 
   private mountDescent(
@@ -395,16 +548,18 @@ export class InteractiveSurfaceView extends ItemView {
   getState(): Record<string, unknown> { return this.#input ? { ...this.#input } : {}; }
 
   async setState(state: unknown, result: Parameters<ItemView['setState']>[1]): Promise<void> {
-    const input = state as Partial<SurfaceInput> | null;
-    const surface = decodeSurfaceValue(input?.surface);
-    const owner = input?.owner;
-    this.#input = surface && owner && [owner.message, owner.session, owner.profile].every(part => typeof part === 'string' && part.length <= 200)
-      ? { surface, owner } : null;
+    this.#input = decodeSurfaceInput(state);
     this.#dispose?.();
     this.contentEl.empty();
-    if (this.#input) this.#dispose = this.runtime.mount(this.contentEl, this.#input, this);
+    if (this.#input) {
+      this.#dispose = this.runtime.mount(this.contentEl, this.#input, this);
+      await this.runtime.rememberWorkspace(this.#input).catch(() => undefined);
+    }
     await super.setState(state, result);
   }
 
-  async onClose(): Promise<void> { this.#dispose?.(); }
+  async onClose(): Promise<void> {
+    this.#dispose?.();
+    if (this.#input) this.runtime.closeWorkspaceLater(this.#input);
+  }
 }

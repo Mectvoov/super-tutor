@@ -256,23 +256,34 @@ export class LearningEngineCoordinator {
     return { finalResult: verdict.result, deterministic, semantic: verdict };
   }
 
-  async promoteTemporaryQuestion(subject: string, card: InteractiveQuestionCard, answer: string, hintsUsed: number, signal?: AbortSignal) {
-    if (card.topicId) throw new Error('This question is already part of a learning path.');
+  private readonly promotions = new Map<string, Promise<LearningTopic>>();
+
+  promoteTemporaryQuestion(subject: string, card: InteractiveQuestionCard, answer: string, hintsUsed: number, signal?: AbortSignal): Promise<LearningTopic> {
+    const inFlight = this.promotions.get(card.interactionId);
+    if (inFlight) return inFlight;
+    const task = this.persistTemporaryQuestion(subject, card, answer, hintsUsed, signal)
+      .finally(() => this.promotions.delete(card.interactionId));
+    this.promotions.set(card.interactionId, task);
+    return task;
+  }
+
+  private async persistTemporaryQuestion(subject: string, card: InteractiveQuestionCard, answer: string, hintsUsed: number, signal?: AbortSignal) {
+    if (card.topicId || !answer.trim()) throw new Error('Submit a temporary answer before adding it to a path.');
     signal?.throwIfAborted();
-    const existing = this.pathStore.listTopics().find(topic => topic.goal.id === card.interactionId);
-    if (existing) return existing;
-    const title = subject.trim().slice(0, 120) || 'Interactive practice';
-    const draft = await this.createCurriculumDraft({
-      goal: { id: card.interactionId, title, description: card.prompt, teachingStrategy: 'probe_first' },
-      sources: [],
-    });
-    signal?.throwIfAborted();
-    const topic = await this.commitCurriculumDraft(draft.draftId, draft.stateDigest);
-    const objective = this.getNextObjective(topic.id).objective;
-    if (objective && answer.trim()) {
-      const linked = await this.presentQuestionCard({ ...card, topicId: topic.id, kpId: objective.id, detached: true });
-      await this.submitSurfaceQuestionAnswer(linked, answer, hintsUsed, signal);
+    let topic = this.pathStore.listTopics().find(topic => topic.goal.id === card.interactionId);
+    if (!topic) {
+      const title = subject.trim().slice(0, 120) || 'Interactive practice';
+      const draft = await this.createCurriculumDraft({
+        goal: { id: card.interactionId, title, description: card.prompt, teachingStrategy: 'probe_first' },
+        sources: [],
+      });
+      signal?.throwIfAborted();
+      topic = await this.commitCurriculumDraft(draft.draftId, draft.stateDigest);
     }
+    const objective = listAllObjectives(topic.modules)[0];
+    if (!objective) throw new Error('The learning path has no objective for the assessment.');
+    const linked = await this.presentQuestionCard({ ...card, topicId: topic.id, kpId: objective.id, detached: true });
+    await this.submitSurfaceQuestionAnswer({ ...linked, interactionId: card.interactionId }, answer, hintsUsed, signal);
     return topic;
   }
 

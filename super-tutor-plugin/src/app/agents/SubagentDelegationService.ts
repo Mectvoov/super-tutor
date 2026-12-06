@@ -19,6 +19,7 @@ export interface SubagentExecutionInput {
   readonly prompt: string;
   readonly existingSessionId?: string;
   readonly contextSummary?: string;
+  readonly delegationChain?: readonly string[];
   readonly signal?: AbortSignal;
 }
 
@@ -38,6 +39,7 @@ export interface SubagentConsultRequest {
   readonly subagentId: string;
   readonly prompt: string;
   readonly contextSummary?: string;
+  readonly delegationChain?: readonly string[];
   readonly signal?: AbortSignal;
 }
 
@@ -56,24 +58,66 @@ export interface SubagentHandoffRequest {
   readonly subagentId: string;
   readonly prompt: string;
   readonly contextSummary?: string;
+  readonly delegationChain?: readonly string[];
   readonly signal?: AbortSignal;
+}
+
+export interface SubagentPersistedSnapshot {
+  readonly descriptors: readonly SubagentDescriptor[];
+  readonly sessions: Readonly<Record<string, string>>;
+}
+
+export interface SubagentDelegationOptions {
+  readonly maxDelegationDepth?: number;
+  readonly onStateChanged?: (snapshot: SubagentPersistedSnapshot) => void | Promise<void>;
 }
 
 export class SubagentDelegationService {
   private readonly descriptors = new Map<string, SubagentDescriptor>();
   private readonly sessions = new Map<string, string>();
   private readonly turnConsultCounts = new Map<string, number>();
+  private readonly maxDelegationDepth: number;
+  private readonly onStateChanged?: (snapshot: SubagentPersistedSnapshot) => void | Promise<void>;
 
   constructor(
     private readonly port: SubagentExecutionPort,
     private readonly healthTracker?: ProviderHealthTracker,
-  ) {}
+    options?: SubagentDelegationOptions,
+  ) {
+    this.maxDelegationDepth = Math.max(1, options?.maxDelegationDepth ?? 3);
+    this.onStateChanged = options?.onStateChanged;
+  }
+
+  hydrateState(snapshot: SubagentPersistedSnapshot): void {
+    this.descriptors.clear();
+    this.sessions.clear();
+    for (const descriptor of snapshot.descriptors) {
+      if (descriptor.id.trim()) {
+        this.descriptors.set(descriptor.id, descriptor);
+      }
+    }
+    for (const [key, sessionId] of Object.entries(snapshot.sessions)) {
+      if (sessionId) this.sessions.set(key, sessionId);
+    }
+  }
+
+  exportState(): SubagentPersistedSnapshot {
+    const sessions: Record<string, string> = {};
+    for (const [key, value] of this.sessions.entries()) {
+      sessions[key] = value;
+    }
+    return {
+      descriptors: [...this.descriptors.values()],
+      sessions,
+    };
+  }
 
   registerSubagent(descriptor: SubagentDescriptor): void {
     if (!descriptor.id.trim()) {
       throw new Error('Subagent id must be non-empty.');
     }
     this.descriptors.set(descriptor.id, descriptor);
+    this.notifyStateChanged();
   }
 
   getSubagent(id: string): SubagentDescriptor | undefined {
@@ -107,8 +151,19 @@ export class SubagentDelegationService {
       };
     }
 
+    const recursionError = this.checkRecursion(request.subagentId, request.delegationChain);
+    if (recursionError) {
+      return {
+        status: 'error',
+        subagentId: request.subagentId,
+        errorMessage: recursionError,
+        failoverEligible: false,
+      };
+    }
+
     const maxConsults = Math.max(1, subagent.maxConsultsPerTurn ?? 3);
     const budgetKey = `${request.parentConversationId}::${request.turnId}::${request.subagentId}`;
+    // Reserve budget slot synchronously BEFORE awaiting so concurrent calls cannot bypass maxConsults.
     const used = this.turnConsultCounts.get(budgetKey) ?? 0;
     if (used >= maxConsults) {
       return {
@@ -118,27 +173,27 @@ export class SubagentDelegationService {
         errorMessage: `Subagent "${request.subagentId}" exceeded per-turn consult budget (${maxConsults}).`,
       };
     }
+    this.turnConsultCounts.set(budgetKey, used + 1);
 
+    const nextChain = [...(request.delegationChain ?? []), request.subagentId];
     const outcome = await this.executeDelegation(
       request.parentConversationId,
       subagent,
       request.prompt,
       request.contextSummary,
+      nextChain,
       request.signal,
     );
 
-    if (outcome.status === 'completed') {
-      const nextUsed = used + 1;
-      this.turnConsultCounts.set(budgetKey, nextUsed);
-      return {
-        ...outcome,
-        consultsRemaining: Math.max(0, maxConsults - nextUsed),
-      };
+    if (outcome.status !== 'completed') {
+      const current = this.turnConsultCounts.get(budgetKey) ?? 1;
+      this.turnConsultCounts.set(budgetKey, Math.max(0, current - 1));
     }
 
+    const finalUsed = this.turnConsultCounts.get(budgetKey) ?? 0;
     return {
       ...outcome,
-      consultsRemaining: Math.max(0, maxConsults - used),
+      consultsRemaining: Math.max(0, maxConsults - finalUsed),
     };
   }
 
@@ -152,20 +207,47 @@ export class SubagentDelegationService {
       };
     }
 
+    const recursionError = this.checkRecursion(request.subagentId, request.delegationChain);
+    if (recursionError) {
+      return {
+        status: 'error',
+        subagentId: request.subagentId,
+        errorMessage: recursionError,
+        failoverEligible: false,
+      };
+    }
+
+    const nextChain = [...(request.delegationChain ?? []), request.subagentId];
     return this.executeDelegation(
       request.parentConversationId,
       subagent,
       request.prompt,
       request.contextSummary,
+      nextChain,
       request.signal,
     );
+  }
+
+  private checkRecursion(
+    subagentId: string,
+    delegationChain?: readonly string[],
+  ): string | null {
+    const chain = delegationChain ?? [];
+    if (chain.includes(subagentId)) {
+      return `Recursive subagent delegation blocked: ${[...chain, subagentId].join(' -> ')}`;
+    }
+    if (chain.length >= this.maxDelegationDepth) {
+      return `Subagent delegation depth limit (${this.maxDelegationDepth}) exceeded.`;
+    }
+    return null;
   }
 
   private async executeDelegation(
     parentConversationId: string,
     subagent: SubagentDescriptor,
     prompt: string,
-    contextSummary?: string,
+    contextSummary: string | undefined,
+    delegationChain: readonly string[],
     signal?: AbortSignal,
   ): Promise<SubagentConsultResult> {
     if (signal?.aborted) {
@@ -195,12 +277,16 @@ export class SubagentDelegationService {
         prompt,
         existingSessionId,
         contextSummary,
+        delegationChain,
         signal,
       });
       if (signal?.aborted) {
         return { status: 'cancelled', subagentId: subagent.id };
       }
-      this.sessions.set(sKey, result.sessionId);
+      if (this.sessions.get(sKey) !== result.sessionId) {
+        this.sessions.set(sKey, result.sessionId);
+        this.notifyStateChanged();
+      }
       this.healthTracker?.recordSuccess(healthKey);
       return {
         status: 'completed',
@@ -222,6 +308,11 @@ export class SubagentDelegationService {
         failoverEligible: canFailoverAfterError(false, failureKind),
       };
     }
+  }
+
+  private notifyStateChanged(): void {
+    if (!this.onStateChanged) return;
+    void Promise.resolve(this.onStateChanged(this.exportState())).catch(() => undefined);
   }
 
   private sessionKey(parentConversationId: string, subagentId: string): string {

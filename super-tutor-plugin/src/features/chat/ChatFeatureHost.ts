@@ -1,4 +1,17 @@
+import type { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrator';
+import type { CapabilityRegistry } from '@/core/capabilities/CapabilityRegistry';
+import type { ModuleRegistry } from '@/core/modules/ModuleRegistry';
+import type {
+  CompactionWatermark,
+  ContextCompactionOptions,
+  HistorySourceRecord,
+} from '@/core/prompt/ContextCompactor';
+import type { ProviderHealthTracker } from '@/core/providers/ProviderHealthTracker';
 import type { ProviderId } from '@/core/providers/types';
+import type {
+  SessionToolConsultSubagentArgs,
+  SessionToolConsultSubagentResult,
+} from '@/core/session-tools/sessionToolSpecs';
 import type {
   Conversation,
   ConversationMeta,
@@ -14,6 +27,7 @@ import type {
 import type { ConversationLifecycle } from '@/features/chat/conversation/ConversationLifecycle';
 import type { ChatExecutionPersistence } from '@/features/chat/execution/ChatExecutionCoordinator';
 import type { SessionToolBinding } from '@/features/chat/execution/ChatExecutionCoordinator';
+import type { FallbackProviderCandidate } from '@/features/chat/execution/turnFailover';
 import type { SessionRuntimePool } from '@/features/chat/sessions/SessionRuntimePool';
 import type { ChatTab, TabManagerViewHost } from '@/features/chat/tabs/ChatTab';
 import type { TabIdentity } from '@/features/chat/tabs/TabIdentity';
@@ -92,9 +106,57 @@ export type ChatSessionRuntimes = Pick<SessionRuntimePool, 'awaitConversationCre
 /** Live project records, their mutations and memory; membership is written through `ConversationLifecycle`. */
 export type ChatProjects = ProjectReader & ProjectMutations & ProjectMemoryOperations;
 
+export interface PartnerGroupApprovalItem {
+  readonly invocationId: string;
+  readonly groupId: string;
+  readonly groupName: string;
+  readonly requesterId: string;
+  readonly targetSubagentId: string;
+  readonly prompt: string;
+}
+
+export interface PartnerGroupApprovalPort {
+  listPendingApprovals(): readonly PartnerGroupApprovalItem[];
+  approveInvocation(invocationId: string, signal?: AbortSignal): Promise<void>;
+  rejectInvocation(invocationId: string, reason: string): void;
+}
+
+export interface TutorConversationContextSnapshot {
+  readonly compactionWatermark?: CompactionWatermark | null;
+  readonly foldedHistorySources?: readonly HistorySourceRecord[];
+  readonly emittedSnapshots?: Readonly<Record<string, string>>;
+}
+
+export interface TutorConversationContextPort {
+  getConversationContext(conversationId: string): TutorConversationContextSnapshot | undefined;
+  saveConversationContext(
+    conversationId: string,
+    patch: TutorConversationContextSnapshot,
+  ): Promise<void>;
+  clearConversationContext(conversationId: string): Promise<void>;
+}
+
+export interface TutorRuntimeServices {
+  readonly moduleRegistry: ModuleRegistry;
+  readonly capabilityRegistry: CapabilityRegistry;
+  readonly providerHealthTracker: ProviderHealthTracker;
+  readonly orchestrator: MultiAgentOrchestrator;
+  readonly defaultCapabilityIds: readonly string[];
+  readonly contextCompaction: ContextCompactionOptions;
+  readonly fallbackProviders?: readonly FallbackProviderCandidate[];
+  readonly contextPersistence: TutorConversationContextPort;
+  readonly partnerApprovals: PartnerGroupApprovalPort;
+  consultSubagent(
+    conversationId: string,
+    args: SessionToolConsultSubagentArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolConsultSubagentResult>;
+}
+
 /** Application capabilities chat needs on top of the feature-neutral `FeatureHost`. */
 export interface ChatFeatureHost extends FeatureHost {
   readonly restrictNativeTools?: boolean;
+  readonly tutorRuntime?: TutorRuntimeServices;
   /** Advances when vault skills change, invalidating provider command caches. */
   getAgentSkillResourceGeneration(): number;
   readonly sessionRuntimes: ChatSessionRuntimes;

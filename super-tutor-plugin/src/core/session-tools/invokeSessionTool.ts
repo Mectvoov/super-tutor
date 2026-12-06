@@ -3,7 +3,11 @@ import {
   isSessionToolPolicyAllowed,
   type ProviderSessionToolPort,
 } from '@/core/execution/ProviderSessionToolPort';
-import { TOOL_CLAUDIAN_LIST_DESTINATIONS, TOOL_CLAUDIAN_SEND_MESSAGE } from '@/core/tools/toolNames';
+import {
+  TOOL_CLAUDIAN_CONSULT_SUBAGENT,
+  TOOL_CLAUDIAN_LIST_DESTINATIONS,
+  TOOL_CLAUDIAN_SEND_MESSAGE,
+} from '@/core/tools/toolNames';
 
 import { decodeSessionToolCall, type SessionToolResult } from './sessionToolSpecs';
 
@@ -33,6 +37,13 @@ export async function invokeSessionTool(
 
   try {
     const call = decoded.call;
+    if (call.tool === TOOL_CLAUDIAN_CONSULT_SUBAGENT) {
+      if (!port.consultSubagent) {
+        return toolError('Subagent consultation is not configured for this session.');
+      }
+      const value = await port.consultSubagent(call.args, signal);
+      return { isError: value.status === 'error' || value.status === 'unavailable' || value.status === 'budget_exceeded', text: JSON.stringify(value) };
+    }
     const value = call.tool === TOOL_CLAUDIAN_LIST_DESTINATIONS ? await port.list(call.args, signal)
       : call.tool === TOOL_CLAUDIAN_SEND_MESSAGE ? await port.send(call.args, signal)
         : await port.read(call.args, signal);

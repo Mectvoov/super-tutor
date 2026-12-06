@@ -19,9 +19,14 @@ import {
 import {
   type ChatExecutionCoordinator,
   ChatExecutionPreHandoffError,
+  type ChatExecutionResult,
   type ChatTurnSubmission,
 } from '@/features/chat/execution/ChatExecutionCoordinator';
 import { resolveSessionInstructions } from '@/features/chat/execution/projectInstructions';
+import {
+  selectNextFallbackProvider,
+  shouldAttemptProviderFailover,
+} from '@/features/chat/execution/turnFailover';
 import type { MessageRenderer } from '@/features/chat/rendering/MessageRenderer';
 import type { ChatState } from '@/features/chat/state/ChatState';
 import { captureSelectionSnapshots, createQueuedMessage } from '@/features/chat/state/chatTurnRequest';
@@ -312,7 +317,21 @@ export class MainTurnExecution {
         assistantMsg,
       );
       if (turn.assertBeforeHandoff) submission.assertBeforeHandoff = turn.assertBeforeHandoff;
-      const result = await coordinator.execute(submission, signal);
+      const result = await this.#executeWithFailover(coordinator, submission, signal);
+      if (
+        result.status === 'completed'
+        && turnConversationId
+        && this.deps.plugin.tutorRuntime
+        && (result.foldedHistorySources?.length || result.compactionWatermark)
+      ) {
+        void this.deps.plugin.tutorRuntime.contextPersistence.saveConversationContext(
+          turnConversationId,
+          {
+            ...(result.foldedHistorySources?.length ? { foldedHistorySources: result.foldedHistorySources } : {}),
+            ...(result.compactionWatermark !== undefined ? { compactionWatermark: result.compactionWatermark } : {}),
+          },
+        ).catch(() => undefined);
+      }
       if (result.status === 'completed') {
         end = { kind: 'response', outcome: 'completed' };
         const checkpoint = result.nativeAssistantMessageId ?? result.nativeCheckpointId;
@@ -434,8 +453,17 @@ export class MainTurnExecution {
 
     const submission = this.#captureSubmission(displayContent, request, user, assistant);
     const executionWorkingDirectory = await ProviderRegistry.resolveExecutionWorkingDirectory(plugin.providerHost, providerId, workingDirectory);
+    const persistedContext = conversationId
+      ? plugin.tutorRuntime?.contextPersistence.getConversationContext(conversationId)
+      : undefined;
     return {
       ...submission,
+      activeCapabilityIds: plugin.tutorRuntime?.defaultCapabilityIds,
+      capabilityMetadata: {
+        providerId,
+        ...(conversationId ? { conversationId } : {}),
+      },
+      compactionWatermark: persistedContext?.compactionWatermark,
       configuration: {
         ...buildChatExecutionConfiguration(settings, resolveChatSystemInstructions(
           { systemPrompt, mediaFolder, userName }, executionWorkingDirectory, sessionInstructions,
@@ -443,6 +471,81 @@ export class MainTurnExecution {
         promptSuggestions: true,
       },
     };
+  }
+
+  async #executeWithFailover(
+    coordinator: ChatExecutionCoordinator,
+    initialSubmission: ChatTurnSubmission,
+    signal: AbortSignal,
+  ): Promise<ChatExecutionResult> {
+    const tutorRuntime = this.deps.plugin.tutorRuntime;
+    const fallbacks = tutorRuntime?.fallbackProviders ?? [];
+    let currentProviderId = this.deps.getProviderId();
+    let currentSubmission = initialSubmission;
+    const attemptedProviders = new Set<ProviderId>([currentProviderId]);
+    const maxAttempts = Math.min(5, 1 + fallbacks.length);
+
+    while (true) {
+      let result: ChatExecutionResult | undefined;
+      let preHandoffError: ChatExecutionPreHandoffError | null = null;
+      try {
+        result = await coordinator.execute(currentSubmission, signal);
+      } catch (error) {
+        if (!(error instanceof ChatExecutionPreHandoffError) || fallbacks.length === 0) {
+          throw error;
+        }
+        preHandoffError = error;
+      }
+
+      if (
+        fallbacks.length === 0
+        || !shouldAttemptProviderFailover({
+          currentProviderId,
+          attemptedProviders,
+          maxAttempts,
+          aborted: signal.aborted,
+          result,
+          preHandoffError: preHandoffError !== null,
+        })
+      ) {
+        if (preHandoffError !== null) throw preHandoffError;
+        return result!;
+      }
+
+      const next = selectNextFallbackProvider({
+        candidates: fallbacks,
+        attemptedProviders,
+        healthTracker: tutorRuntime?.providerHealthTracker,
+      });
+      if (!next) {
+        if (preHandoffError !== null) throw preHandoffError;
+        return result!;
+      }
+
+      const previousProvider = currentProviderId;
+      currentProviderId = next.providerId;
+      attemptedProviders.add(currentProviderId);
+
+      const conversationId = this.deps.state.currentConversationId;
+      if (conversationId) {
+        await coordinator.bindConversation({
+          conversationId,
+          providerId: currentProviderId,
+        });
+      }
+      currentSubmission = {
+        ...currentSubmission,
+        capabilityMetadata: {
+          ...(currentSubmission.capabilityMetadata ?? {}),
+          providerId: currentProviderId,
+        },
+        configuration: {
+          ...currentSubmission.configuration,
+          ...(next.model ? { model: next.model } : {}),
+        },
+      };
+      new Notice(`Switched provider to ${currentProviderId} after ${previousProvider} failed.`);
+    }
   }
 
   createSteerSubmission(displayContent: string, request: ChatTurnRequest): ChatTurnSubmission {

@@ -20,7 +20,12 @@ import type {
   ConversationSummary,
   StoredChatModelSelection,
 } from '@/core/types';
-import type { ChatFeatureHost, ChatProjects, ChatSessionRuntimes } from '@/features/chat/ChatFeatureHost';
+import type {
+  ChatFeatureHost,
+  ChatProjects,
+  ChatSessionRuntimes,
+  TutorRuntimeServices,
+} from '@/features/chat/ChatFeatureHost';
 import type { ClaudianView } from '@/features/chat/ClaudianView';
 import type { ConversationLifecycle } from '@/features/chat/conversation/ConversationLifecycle';
 import type { SessionToolBinding } from '@/features/chat/execution/ChatExecutionCoordinator';
@@ -54,6 +59,7 @@ export interface ChatFeatureHostDomains extends FeatureHostDomains {
   readonly conversationLifecycle: ConversationLifecycle;
   readonly zenMode: Pick<ZenModeController, 'register'>;
   readonly projects: ProjectService;
+  readonly tutorRuntime?: TutorRuntimeServices;
 }
 
 /** Feature-neutral application capabilities for settings, inline edit, and chat. */
@@ -115,6 +121,7 @@ export class ClaudianChatFeatureHost extends ClaudianFeatureHost implements Chat
   readonly executionPersistence: ConversationRepository;
   readonly conversationLifecycle: ConversationLifecycle;
   readonly projects: ChatProjects;
+  readonly tutorRuntime?: TutorRuntimeServices;
 
   constructor(protected readonly domains: ChatFeatureHostDomains) {
     super(domains);
@@ -123,6 +130,7 @@ export class ClaudianChatFeatureHost extends ClaudianFeatureHost implements Chat
     this.executionPersistence = domains.executionPersistence;
     this.conversationLifecycle = domains.conversationLifecycle;
     this.projects = domains.projects;
+    this.tutorRuntime = domains.tutorRuntime;
   }
 
   getAgentSkillResourceGeneration(): number {

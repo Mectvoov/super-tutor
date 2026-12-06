@@ -1,4 +1,6 @@
 import type {
+  SessionToolConsultSubagentArgs,
+  SessionToolConsultSubagentResult,
   SessionToolDestinations,
   SessionToolListDestinationsArgs,
   SessionToolReadSessionArgs,
@@ -20,6 +22,10 @@ export interface ProviderSessionToolPort {
   list(args: SessionToolListDestinationsArgs, signal: AbortSignal): Promise<SessionToolDestinations>;
   send(args: SessionToolSendMessageArgs, signal: AbortSignal): Promise<SessionToolSendMessageResult>;
   read(args: SessionToolReadSessionArgs, signal: AbortSignal): Promise<SessionToolReadSessionResult>;
+  consultSubagent?(
+    args: SessionToolConsultSubagentArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolConsultSubagentResult>;
 }
 
 /** Session tools are callable only under the default request policy, whatever the native approval mode. */

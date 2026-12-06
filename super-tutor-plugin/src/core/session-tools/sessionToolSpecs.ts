@@ -1,5 +1,6 @@
 import {
   type SessionToolName,
+  TOOL_CLAUDIAN_CONSULT_SUBAGENT,
   TOOL_CLAUDIAN_LIST_DESTINATIONS,
   TOOL_CLAUDIAN_READ_SESSION,
   TOOL_CLAUDIAN_SEND_MESSAGE,
@@ -126,10 +127,26 @@ export interface SessionToolReadSessionResult {
   readonly totalTurns: number;
 }
 
+export interface SessionToolConsultSubagentArgs {
+  readonly subagentId: string;
+  readonly prompt: string;
+  readonly contextSummary?: string;
+}
+
+export interface SessionToolConsultSubagentResult {
+  readonly status: 'completed' | 'cancelled' | 'budget_exceeded' | 'unavailable' | 'error';
+  readonly subagentId: string;
+  readonly text?: string;
+  readonly sessionId?: string;
+  readonly consultsRemaining?: number;
+  readonly errorMessage?: string;
+}
+
 export type SessionToolCall =
   | { readonly tool: typeof TOOL_CLAUDIAN_LIST_DESTINATIONS; readonly args: SessionToolListDestinationsArgs }
   | { readonly tool: typeof TOOL_CLAUDIAN_SEND_MESSAGE; readonly args: SessionToolSendMessageArgs }
-  | { readonly tool: typeof TOOL_CLAUDIAN_READ_SESSION; readonly args: SessionToolReadSessionArgs };
+  | { readonly tool: typeof TOOL_CLAUDIAN_READ_SESSION; readonly args: SessionToolReadSessionArgs }
+  | { readonly tool: typeof TOOL_CLAUDIAN_CONSULT_SUBAGENT; readonly args: SessionToolConsultSubagentArgs };
 
 export type SessionToolCallDecodeResult =
   | { readonly ok: true; readonly call: SessionToolCall }
@@ -256,6 +273,21 @@ const READ_SESSION_PROPERTIES = {
   },
 } as const satisfies Record<string, SessionToolProperty>;
 
+const CONSULT_SUBAGENT_PROPERTIES = {
+  subagentId: {
+    type: 'string',
+    description: 'Registered subagent id to consult.',
+  },
+  prompt: {
+    type: 'string',
+    description: 'Task or question to delegate to the subagent.',
+  },
+  contextSummary: {
+    type: 'string',
+    description: 'Optional compact context summary to share with the subagent.',
+  },
+} as const satisfies Record<string, SessionToolProperty>;
+
 export const SESSION_TOOL_SPECS: readonly SessionToolSpec[] = [
   {
     name: TOOL_CLAUDIAN_LIST_DESTINATIONS,
@@ -304,10 +336,28 @@ export const SESSION_TOOL_SPECS: readonly SessionToolSpec[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: TOOL_CLAUDIAN_CONSULT_SUBAGENT,
+    description: [
+      'Consult a registered Super Tutor subagent with a focused task and receive its reply.',
+      'Reuses the subagent session bound to this conversation and enforces per-turn consultation budgets and recursion limits.',
+    ].join(' '),
+    inputSchema: {
+      type: 'object',
+      properties: CONSULT_SUBAGENT_PROPERTIES,
+      required: ['subagentId', 'prompt'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export function decodeSessionToolCall(name: string, args: unknown): SessionToolCallDecodeResult {
-  if (name !== TOOL_CLAUDIAN_LIST_DESTINATIONS && name !== TOOL_CLAUDIAN_SEND_MESSAGE && name !== TOOL_CLAUDIAN_READ_SESSION) {
+  if (
+    name !== TOOL_CLAUDIAN_LIST_DESTINATIONS
+    && name !== TOOL_CLAUDIAN_SEND_MESSAGE
+    && name !== TOOL_CLAUDIAN_READ_SESSION
+    && name !== TOOL_CLAUDIAN_CONSULT_SUBAGENT
+  ) {
     return { ok: false, error: `Unknown session tool "${name}".` };
   }
   const input = args ?? {};
@@ -316,7 +366,9 @@ export function decodeSessionToolCall(name: string, args: unknown): SessionToolC
   }
   const record = input as Record<string, unknown>;
   const properties = name === TOOL_CLAUDIAN_SEND_MESSAGE ? SEND_MESSAGE_PROPERTIES
-    : name === TOOL_CLAUDIAN_READ_SESSION ? READ_SESSION_PROPERTIES : LIST_DESTINATIONS_PROPERTIES;
+    : name === TOOL_CLAUDIAN_READ_SESSION ? READ_SESSION_PROPERTIES
+      : name === TOOL_CLAUDIAN_CONSULT_SUBAGENT ? CONSULT_SUBAGENT_PROPERTIES
+        : LIST_DESTINATIONS_PROPERTIES;
   const unexpected = Object.keys(record).find(key => !Object.hasOwn(properties, key));
   if (unexpected !== undefined) {
     return { ok: false, error: `Unexpected argument "${unexpected}".` };
@@ -353,6 +405,29 @@ export function decodeSessionToolCall(name: string, args: unknown): SessionToolC
       return { ok: false, error: '"beforeTurn" must be a positive integer.' };
     }
     return { ok: true, call: { tool: name, args: { sessionId, ...(beforeTurn !== undefined ? { beforeTurn } : {}) } } };
+  }
+  if (name === TOOL_CLAUDIAN_CONSULT_SUBAGENT) {
+    const { subagentId, prompt, contextSummary } = record;
+    if (typeof subagentId !== 'string' || subagentId.trim() === '') {
+      return { ok: false, error: '"subagentId" must be a non-empty string.' };
+    }
+    if (typeof prompt !== 'string' || prompt.trim() === '') {
+      return { ok: false, error: '"prompt" must be a non-empty string.' };
+    }
+    if (contextSummary !== undefined && contextSummary !== null && typeof contextSummary !== 'string') {
+      return { ok: false, error: '"contextSummary" must be a string.' };
+    }
+    return {
+      ok: true,
+      call: {
+        tool: name,
+        args: {
+          subagentId: subagentId.trim(),
+          prompt,
+          ...(typeof contextSummary === 'string' && contextSummary.trim() ? { contextSummary } : {}),
+        },
+      },
+    };
   }
 
   const mode = record.mode ?? 'queue';

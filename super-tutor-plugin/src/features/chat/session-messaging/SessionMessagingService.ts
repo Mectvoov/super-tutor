@@ -74,6 +74,17 @@ export class SessionMessagingService {
         list: (args, signal) => invoke(signal, current => this.list(conversationId, args, current)),
         send: (args, signal) => invoke(signal, current => this.send(conversationId, args, current)),
         read: (args, signal) => invoke(signal, current => this.read(args, current)),
+        consultSubagent: (args, signal) => invoke(signal, async current => {
+          const tutorRuntime = this.deps.getHost().tutorRuntime;
+          if (!tutorRuntime) {
+            return {
+              status: 'unavailable',
+              subagentId: args.subagentId,
+              errorMessage: 'Super Tutor subagent runtime is not initialized.',
+            };
+          }
+          return tutorRuntime.consultSubagent(conversationId, args, current);
+        }),
       },
       dispose: () => binding.abort(new Error('The caller session binding was released')),
     };

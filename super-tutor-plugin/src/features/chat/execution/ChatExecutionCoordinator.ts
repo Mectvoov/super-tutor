@@ -186,6 +186,13 @@ export interface ChatExecutionCoordinatorDeps {
   readonly providerHealthTracker?: ProviderHealthTracker;
   readonly enableThinkFilter?: boolean;
   readonly contextCompaction?: ContextCompactionOptions;
+  readonly loadConversationSnapshots?: (
+    conversationId: string,
+  ) => Readonly<Record<string, string>> | undefined;
+  readonly saveConversationSnapshots?: (
+    conversationId: string,
+    snapshots: Readonly<Record<string, string>>,
+  ) => void | Promise<void>;
 }
 
 export interface ChatExecutionResult {
@@ -201,6 +208,7 @@ export interface ChatExecutionResult {
   readonly error?: Extract<ProviderExecutionEvent, { type: 'execution_error' }>;
   readonly failoverEligible?: boolean;
   readonly foldedHistorySources?: readonly HistorySourceRecord[];
+  readonly compactionWatermark?: CompactionWatermark | null;
 }
 
 /**
@@ -232,6 +240,7 @@ interface ActiveExecution {
   readonly submission: ChatTurnSubmission;
   readonly requestController: AbortController;
   readonly foldedHistorySources?: readonly HistorySourceRecord[];
+  readonly compactionWatermark?: CompactionWatermark | null;
   terminationOverride: 'cancelled' | 'invalidated' | null;
 }
 
@@ -400,7 +409,9 @@ export class ChatExecutionCoordinator {
     this.#conversation = conversation;
     this.#branchRecoveryRequired = false;
     this.#stale = false;
-    this.#emittedSnapshots = {};
+    this.#emittedSnapshots = conversation
+      ? (this.deps.loadConversationSnapshots?.(conversation.conversationId) ?? {})
+      : {};
     await this.#releaseSessionBinding();
   }
 
@@ -516,6 +527,7 @@ export class ChatExecutionCoordinator {
     let binding: SessionBinding;
     let run: ProviderExecutionRun;
     let foldedHistorySources: readonly HistorySourceRecord[] | undefined;
+    let compactionWatermark: CompactionWatermark | null | undefined;
     try {
       await this.#replaceChangedHistorySession();
       conversation = this.#requireConversation();
@@ -556,6 +568,7 @@ export class ChatExecutionCoordinator {
         ),
       );
       foldedHistorySources = preparedSubmission.foldedHistorySources;
+      compactionWatermark = preparedSubmission.compactionWatermark;
     } catch (error) {
       throw error instanceof ChatExecutionPreHandoffError ? error : new ChatExecutionPreHandoffError(error);
     }
@@ -566,6 +579,7 @@ export class ChatExecutionCoordinator {
       requestController,
       submission,
       foldedHistorySources,
+      compactionWatermark,
       terminationOverride: null,
     };
     turn.execution = active;
@@ -1097,6 +1111,7 @@ export class ChatExecutionCoordinator {
         nativeAssistantMessageId,
         nativeCheckpointId,
         foldedHistorySources: active.foldedHistorySources,
+        compactionWatermark: active.compactionWatermark,
       };
     }
     if (terminal.type === 'cancelled') {
@@ -1127,11 +1142,13 @@ export class ChatExecutionCoordinator {
   ): Promise<{
     readonly submission: ChatTurnSubmission;
     readonly foldedHistorySources?: readonly HistorySourceRecord[];
+    readonly compactionWatermark?: CompactionWatermark | null;
   }> {
     let nextSystemInstructions = submission.configuration.systemInstructions;
     let nextCanonicalText = submission.canonicalText;
     let nextHistory = submission.conversationHistory;
     let foldedHistorySources: readonly HistorySourceRecord[] | undefined;
+    let compactionWatermark: CompactionWatermark | null | undefined;
 
     if (this.deps.capabilityRegistry && submission.activeCapabilityIds?.length) {
       const activeExtensions: RegisteredCapability[] = [];
@@ -1183,6 +1200,16 @@ export class ChatExecutionCoordinator {
           previousSnapshots: this.#emittedSnapshots,
         });
         this.#emittedSnapshots = assembled.nextEmittedSnapshots;
+        if (this.deps.saveConversationSnapshots) {
+          this.#fireAndReport(
+            Promise.resolve(
+              this.deps.saveConversationSnapshots(
+                conversation.conversationId,
+                assembled.nextEmittedSnapshots,
+              ),
+            ),
+          );
+        }
 
         if (assembled.systemPrefix && nextSystemInstructions) {
           nextSystemInstructions = {
@@ -1207,6 +1234,12 @@ export class ChatExecutionCoordinator {
       if (compacted.didCompact) {
         nextHistory = compacted.messages;
         foldedHistorySources = compacted.foldedSources;
+        if (compacted.nextWatermarkMessageId && compacted.summaryBlock) {
+          compactionWatermark = {
+            compressedSummary: compacted.summaryBlock,
+            summaryUpToMessageId: compacted.nextWatermarkMessageId,
+          };
+        }
         if (compacted.summaryBlock) {
           nextCanonicalText = `${compacted.summaryBlock}\n\n${nextCanonicalText}`;
         }
@@ -1218,7 +1251,7 @@ export class ChatExecutionCoordinator {
       && nextCanonicalText === submission.canonicalText
       && nextHistory === submission.conversationHistory
     ) {
-      return { submission, foldedHistorySources };
+      return { submission, foldedHistorySources, compactionWatermark };
     }
 
     return {
@@ -1232,6 +1265,7 @@ export class ChatExecutionCoordinator {
         },
       },
       foldedHistorySources,
+      compactionWatermark,
     };
   }
 

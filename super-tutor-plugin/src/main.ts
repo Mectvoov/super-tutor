@@ -18,6 +18,10 @@ import { AgentSkillResources } from './composition/AgentSkillResources';
 import { ClaudianChatFeatureHost, ClaudianFeatureHost } from './composition/ClaudianFeatureHosts';
 import { ClaudianProviderHost } from './composition/ClaudianProviderHost';
 import { ClaudianViews } from './composition/ClaudianViews';
+import {
+  createTutorRuntimeComposition,
+  type TutorRuntimeComposition,
+} from './composition/TutorRuntimeComposition';
 import { ProviderExecutionLifecycleRegistry } from './core/execution';
 import { StartupProfiler } from './core/performance/StartupProfiler';
 import { terminateAppProcesses } from './core/process/appLifetimeProcesses';
@@ -51,6 +55,7 @@ import { VaultContentEvents } from './features/chat/workspace/VaultContentEvents
 import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
+import { PartnerGroupApprovalModal } from './features/partner-groups/PartnerGroupApprovalModal';
 import { ClaudianSettingTab } from './features/settings/ClaudianSettings';
 import { getBuiltInProviderDefaultConfigs } from './providers/defaultProviderConfigs';
 import { SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG } from './shared/icons';
@@ -78,6 +83,7 @@ export default class ClaudianPlugin extends Plugin {
   private inactiveSessionArchiver!: InactiveSessionArchiver;
   private conversationLifecycle!: ConversationLifecycle;
   private vaultContentEvents!: VaultContentEvents;
+  private tutorRuntime!: TutorRuntimeComposition;
   private settingsTab: ClaudianSettingTab | null = null;
   private readonly views = new ClaudianViews(
     this.app.workspace,
@@ -178,6 +184,14 @@ export default class ClaudianPlugin extends Plugin {
         revealChat: (leaf, focus) => this.views.activateView(leaf, focus),
       }));
       this.addCommand(this.zenMode.createToggleHistoryCommand());
+
+      this.addCommand({
+        id: 'partner-group-approvals',
+        name: 'Review partner group approvals',
+        callback: () => {
+          new PartnerGroupApprovalModal(this.app, this.tutorRuntime.services.partnerApprovals).open();
+        },
+      });
 
       this.addCommand({
         id: 'copy-startup-diagnostics',
@@ -349,6 +363,10 @@ export default class ClaudianPlugin extends Plugin {
       conversations: domains.conversations,
       notifyConversationListChanged: () => this.chatViews.notifyConversationListChanged(),
     });
+    this.tutorRuntime = await createTutorRuntimeComposition({
+      storage: domains.storage,
+      providerHost: this.providerHost,
+    });
     this.chatHost = new ClaudianChatFeatureHost({
       ...featureDomains,
       sessionRuntimes: this.sessionRuntimes,
@@ -358,6 +376,7 @@ export default class ClaudianPlugin extends Plugin {
       chatModelSelection: domains.chatModelSelection,
       zenMode: this.zenMode,
       projects: domains.projects,
+      tutorRuntime: this.tutorRuntime.services,
     });
     this.inactiveSessionArchiver = new InactiveSessionArchiver(this.chatHost);
   }
@@ -368,6 +387,7 @@ export default class ClaudianPlugin extends Plugin {
     this.sessionRuntimes?.beginShutdown();
     this.vaultContentEvents?.dispose();
     this.inactiveSessionArchiver?.dispose();
+    this.tutorRuntime?.dispose();
   }
 
   private async shutdownApplication(): Promise<void> {

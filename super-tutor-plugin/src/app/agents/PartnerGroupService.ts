@@ -38,16 +38,51 @@ export interface PeerInvocationRecord {
   readonly state: PeerInvocationState;
 }
 
+export interface PartnerGroupPersistedSnapshot {
+  readonly groups: readonly PartnerGroup[];
+  readonly invocations: readonly PeerInvocationRecord[];
+}
+
 export class PartnerGroupService {
   private readonly groups = new Map<string, PartnerGroup>();
   private readonly invocations = new Map<string, PeerInvocationRecord>();
   private readonly activeControllers = new Map<string, Set<AbortController>>();
+  private readonly inFlightApprovals = new Map<string, Promise<PeerInvocationRecord>>();
   private sequence = 0;
 
   constructor(
     private readonly delegation: SubagentDelegationService,
     private readonly now: () => number = () => Date.now(),
+    private readonly onStateChanged?: (
+      snapshot: PartnerGroupPersistedSnapshot,
+    ) => void | Promise<void>,
   ) {}
+
+  hydrateState(snapshot: PartnerGroupPersistedSnapshot): void {
+    this.groups.clear();
+    this.invocations.clear();
+    let maxSeq = 0;
+    for (const group of snapshot.groups) {
+      this.groups.set(group.id, group);
+      for (const entry of group.whiteboard) {
+        const seq = parseTrailingSequence(entry.id);
+        if (seq > maxSeq) maxSeq = seq;
+      }
+    }
+    for (const invocation of snapshot.invocations) {
+      this.invocations.set(invocation.id, invocation);
+      const seq = parseTrailingSequence(invocation.id);
+      if (seq > maxSeq) maxSeq = seq;
+    }
+    this.sequence = maxSeq;
+  }
+
+  exportState(): PartnerGroupPersistedSnapshot {
+    return {
+      groups: [...this.groups.values()],
+      invocations: [...this.invocations.values()],
+    };
+  }
 
   createGroup(options: {
     readonly id: string;
@@ -69,11 +104,16 @@ export class PartnerGroupService {
       whiteboard: [],
     };
     this.groups.set(group.id, group);
+    this.notifyStateChanged();
     return group;
   }
 
   getGroup(groupId: string): PartnerGroup | undefined {
     return this.groups.get(groupId);
+  }
+
+  listGroups(): readonly PartnerGroup[] {
+    return [...this.groups.values()];
   }
 
   pinToWhiteboard(groupId: string, authorId: string, content: string): WhiteboardEntry {
@@ -92,6 +132,7 @@ export class PartnerGroupService {
       ...group,
       whiteboard: [...group.whiteboard, entry],
     });
+    this.notifyStateChanged();
     return entry;
   }
 
@@ -100,6 +141,7 @@ export class PartnerGroupService {
     const next = group.whiteboard.filter((entry) => entry.id !== entryId);
     if (next.length === group.whiteboard.length) return false;
     this.groups.set(groupId, { ...group, whiteboard: next });
+    this.notifyStateChanged();
     return true;
   }
 
@@ -129,18 +171,26 @@ export class PartnerGroupService {
       state: { status: 'pending_approval' },
     };
     this.invocations.set(id, baseRecord);
+    this.notifyStateChanged();
 
     if (group.requirePeerApproval) {
       return baseRecord;
     }
 
-    return this.executeInvocation(baseRecord, options.signal);
+    return this.approvePeerInvocation(id, options.signal);
   }
 
+  /**
+   * Deduplicates concurrent approvals for the same invocation id so duplicate
+   * clicks or parallel callers never execute the peer invocation twice.
+   */
   async approvePeerInvocation(
     invocationId: string,
     signal?: AbortSignal,
   ): Promise<PeerInvocationRecord> {
+    const inFlight = this.inFlightApprovals.get(invocationId);
+    if (inFlight) return inFlight;
+
     const record = this.invocations.get(invocationId);
     if (!record) {
       throw new Error(`Unknown peer invocation: ${invocationId}`);
@@ -148,7 +198,12 @@ export class PartnerGroupService {
     if (record.state.status !== 'pending_approval') {
       return record;
     }
-    return this.executeInvocation(record, signal);
+
+    const promise = this.executeInvocation(record, signal).finally(() => {
+      this.inFlightApprovals.delete(invocationId);
+    });
+    this.inFlightApprovals.set(invocationId, promise);
+    return promise;
   }
 
   rejectPeerInvocation(invocationId: string, reason: string): PeerInvocationRecord {
@@ -156,17 +211,23 @@ export class PartnerGroupService {
     if (!record) {
       throw new Error(`Unknown peer invocation: ${invocationId}`);
     }
+    if (record.state.status !== 'pending_approval') {
+      return record;
+    }
     const updated: PeerInvocationRecord = {
       ...record,
       state: { status: 'rejected', reason },
     };
     this.invocations.set(invocationId, updated);
+    this.notifyStateChanged();
     return updated;
   }
 
-  listPendingInvocations(groupId: string): readonly PeerInvocationRecord[] {
+  listPendingInvocations(groupId?: string): readonly PeerInvocationRecord[] {
     return [...this.invocations.values()].filter(
-      (inv) => inv.groupId === groupId && inv.state.status === 'pending_approval',
+      (inv) =>
+        inv.state.status === 'pending_approval'
+        && (groupId === undefined || inv.groupId === groupId),
     );
   }
 
@@ -213,11 +274,17 @@ export class PartnerGroupService {
         state: { status: 'approved', result },
       };
       this.invocations.set(record.id, updated);
+      this.notifyStateChanged();
       return updated;
     } finally {
       externalSignal?.removeEventListener('abort', onExternalAbort);
       controllers.delete(controller);
     }
+  }
+
+  private notifyStateChanged(): void {
+    if (!this.onStateChanged) return;
+    void Promise.resolve(this.onStateChanged(this.exportState())).catch(() => undefined);
   }
 
   private requireGroup(groupId: string): PartnerGroup {
@@ -227,4 +294,9 @@ export class PartnerGroupService {
     }
     return group;
   }
+}
+
+function parseTrailingSequence(id: string): number {
+  const match = /_(\d+)$/.exec(id);
+  return match ? Number(match[1]) : 0;
 }

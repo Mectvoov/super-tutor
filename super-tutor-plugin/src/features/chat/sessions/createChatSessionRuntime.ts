@@ -58,6 +58,14 @@ export function createChatSessionRuntime(plugin: ChatFeatureHost, identity: Sess
     idleReleaseMs: 30 * 60_000,
     isOwnerIdle: () => runtime.isIdle,
     onIdleRelease: () => runtime.publish('commands'),
+    moduleRegistry: plugin.tutorRuntime?.moduleRegistry,
+    capabilityRegistry: plugin.tutorRuntime?.capabilityRegistry,
+    providerHealthTracker: plugin.tutorRuntime?.providerHealthTracker,
+    enableThinkFilter: true,
+    contextCompaction: plugin.tutorRuntime?.contextCompaction,
+    loadConversationSnapshots: id => plugin.tutorRuntime?.contextPersistence.getConversationContext(id)?.emittedSnapshots,
+    saveConversationSnapshots: (id, snapshots) =>
+      plugin.tutorRuntime?.contextPersistence.saveConversationContext(id, { emittedSnapshots: snapshots }),
   });
   const runtime: ChatSessionRuntime = new ChatSessionRuntime(
     { ...identity }, coordinator, session => new SessionModel(session, plugin),

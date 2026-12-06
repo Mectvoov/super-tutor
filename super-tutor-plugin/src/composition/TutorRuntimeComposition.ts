@@ -6,6 +6,7 @@ import {
   type SubagentExecutionPort,
 } from '@/app/agents/SubagentDelegationService';
 import { LearnerMemoryStore } from '@/app/memory/LearnerMemoryStore';
+import { MemoryConsolidator } from '@/app/memory/MemoryConsolidator';
 import { MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
 import { TutorRuntimeStateStore } from '@/app/storage/TutorRuntimeStateStore';
 import { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrator';
@@ -17,6 +18,7 @@ import {
   type L3MemorySlot,
   MEMORY_SURFACES,
   type MemorySurface,
+  parseMemoryDocument,
   serializeMemoryDocument,
 } from '@/core/memory/MemoryDocument';
 import { ModuleRegistry } from '@/core/modules/ModuleRegistry';
@@ -26,6 +28,7 @@ import { ProviderRegistry } from '@/core/providers/ProviderRegistry';
 import type {
   PartnerGroupApprovalItem,
   TutorAgentsManagementPort,
+  TutorMemoryManagementPort,
   TutorRuntimeServices,
 } from '@/features/chat/ChatFeatureHost';
 import type { FallbackProviderCandidate } from '@/features/chat/execution/turnFailover';
@@ -34,6 +37,7 @@ export interface TutorRuntimeComposition {
   readonly stateStore: TutorRuntimeStateStore;
   readonly memoryTraces: MemoryTraceStore;
   readonly learnerMemory: LearnerMemoryStore;
+  readonly memoryConsolidator: MemoryConsolidator;
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
   readonly providerHealthTracker: ProviderHealthTracker;
@@ -213,6 +217,11 @@ export async function createTutorRuntimeComposition(options: {
   const persisted = await stateStore.load();
   const memoryTraces = new MemoryTraceStore(options.storage.getAdapter());
   const learnerMemory = new LearnerMemoryStore(options.storage.getAdapter(), memoryTraces);
+  const memoryConsolidator = new MemoryConsolidator(
+    options.storage.getAdapter(),
+    memoryTraces,
+    learnerMemory,
+  );
 
   const moduleRegistry = createDefaultModuleRegistry();
   const capabilityRegistry = createDefaultCapabilityRegistry();
@@ -317,6 +326,39 @@ export async function createTutorRuntimeComposition(options: {
     },
   };
 
+  const memoryManagement: TutorMemoryManagementPort = {
+    readSlotMarkdown: async (layer, slotOrSurface) => {
+      const doc = layer === 'L3'
+        ? await learnerMemory.readL3(slotOrSurface as L3MemorySlot)
+        : await learnerMemory.readL2(slotOrSurface as MemorySurface);
+      return serializeMemoryDocument(doc);
+    },
+    saveSlotMarkdown: async (layer, slotOrSurface, markdown) => {
+      const parsed = parseMemoryDocument(markdown);
+      if (layer === 'L3') {
+        await learnerMemory.writeL3Manual(slotOrSurface as L3MemorySlot, parsed);
+      } else {
+        await learnerMemory.writeL2(slotOrSurface as MemorySurface, parsed);
+      }
+    },
+    addPreference: (text) => learnerMemory.writePreference(text),
+    searchMemory: (query) => learnerMemory.searchMemory(query),
+    startConsolidation: (mode, onProgress) => memoryConsolidator.startRun(mode, {
+      onProgress: onProgress ? (ev) => onProgress(ev.stage, ev.progress) : undefined,
+    }),
+    cancelConsolidation: (runId) => memoryConsolidator.cancelRun(runId),
+    undoConsolidation: (runId) => memoryConsolidator.undoRun(runId),
+    listRuns: () => memoryConsolidator.listRuns(),
+    buildProvenanceGraph: () => memoryConsolidator.buildProvenanceGraph(),
+    exportBundle: () => memoryConsolidator.exportMemoryBundle(),
+    importBundle: async (bundle, mode) => {
+      await memoryConsolidator.importMemoryBundle(bundle, mode);
+    },
+    deleteTarget: async (target) => {
+      await memoryConsolidator.deleteMemoryWithCheckpoint(target);
+    },
+  };
+
   const services: TutorRuntimeServices = {
     moduleRegistry,
     capabilityRegistry,
@@ -334,6 +376,7 @@ export async function createTutorRuntimeComposition(options: {
     },
     partnerApprovals,
     agentsManagement,
+    memoryManagement,
     consultSubagent: (conversationId, args, signal, turnId) =>
       subagentDelegation.consult({
         parentConversationId: conversationId,
@@ -427,6 +470,7 @@ export async function createTutorRuntimeComposition(options: {
     stateStore,
     memoryTraces,
     learnerMemory,
+    memoryConsolidator,
     moduleRegistry,
     capabilityRegistry,
     providerHealthTracker,

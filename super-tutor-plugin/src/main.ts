@@ -55,6 +55,7 @@ import { VaultContentEvents } from './features/chat/workspace/VaultContentEvents
 import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
+import { TutorMemoryModal } from './features/memory/TutorMemoryModal';
 import { PartnerGroupApprovalModal } from './features/partner-groups/PartnerGroupApprovalModal';
 import { TutorAgentsModal } from './features/partner-groups/TutorAgentsModal';
 import { ClaudianSettingTab } from './features/settings/ClaudianSettings';
@@ -200,6 +201,16 @@ export default class ClaudianPlugin extends Plugin {
         callback: () => {
           if (this.tutorRuntime.services.agentsManagement) {
             new TutorAgentsModal(this.app, this.tutorRuntime.services.agentsManagement).open();
+          }
+        },
+      });
+
+      this.addCommand({
+        id: 'manage-memory',
+        name: 'Manage learner memory',
+        callback: () => {
+          if (this.tutorRuntime.services.memoryManagement) {
+            new TutorMemoryModal(this.app, this.tutorRuntime.services.memoryManagement).open();
           }
         },
       });

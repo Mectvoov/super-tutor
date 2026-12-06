@@ -1,5 +1,12 @@
 import type { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrator';
 import type { CapabilityRegistry } from '@/core/capabilities/CapabilityRegistry';
+import type {
+  ConsolidationMode,
+  ConsolidationRunRecord,
+  MemoryExportBundle,
+  MemoryProvenanceGraph,
+  MemorySearchHit,
+} from '@/core/memory/MemoryDocument';
 import type { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 import type {
   CompactionWatermark,
@@ -192,6 +199,24 @@ export interface TutorAgentsManagementPort extends PartnerGroupApprovalPort {
   ): Promise<void>;
 }
 
+export interface TutorMemoryManagementPort {
+  readSlotMarkdown(layer: 'L2' | 'L3', slotOrSurface: string): Promise<string>;
+  saveSlotMarkdown(layer: 'L2' | 'L3', slotOrSurface: string, markdown: string): Promise<void>;
+  addPreference(text: string): Promise<{ readonly status: string; readonly message: string }>;
+  searchMemory(query: string): Promise<readonly MemorySearchHit[]>;
+  startConsolidation(
+    mode: ConsolidationMode,
+    onProgress?: (stage: string, progress: number) => void,
+  ): Promise<ConsolidationRunRecord>;
+  cancelConsolidation(runId: string): boolean;
+  undoConsolidation(runId: string): Promise<boolean>;
+  listRuns(): readonly ConsolidationRunRecord[];
+  buildProvenanceGraph(): Promise<MemoryProvenanceGraph>;
+  exportBundle(): Promise<MemoryExportBundle>;
+  importBundle(bundle: MemoryExportBundle, mode: 'merge' | 'replace'): Promise<void>;
+  deleteTarget(target: { readonly layer: 'L2' | 'L3'; readonly slotOrSurface: string } | 'all'): Promise<void>;
+}
+
 export interface TutorRuntimeServices {
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
@@ -204,6 +229,7 @@ export interface TutorRuntimeServices {
   readonly contextPersistence: TutorConversationContextPort;
   readonly partnerApprovals: PartnerGroupApprovalPort;
   readonly agentsManagement?: TutorAgentsManagementPort;
+  readonly memoryManagement?: TutorMemoryManagementPort;
   consultSubagent(
     conversationId: string,
     args: SessionToolConsultSubagentArgs,

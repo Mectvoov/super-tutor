@@ -81,6 +81,61 @@ export interface MemorySearchHit {
   readonly score: number;
 }
 
+export type ConsolidationMode = 'update' | 'audit' | 'dedup' | 'merge';
+
+export type ConsolidationRunStatus = 'running' | 'completed' | 'cancelled' | 'failed';
+
+export interface ConsolidationRunStats {
+  readonly surfacesProcessed: number;
+  readonly entriesAdded: number;
+  readonly entriesUpdated: number;
+  readonly entriesRemoved: number;
+}
+
+export interface ConsolidationRunRecord {
+  readonly runId: string;
+  readonly mode: ConsolidationMode;
+  readonly status: ConsolidationRunStatus;
+  readonly progress: number;
+  readonly stage: string;
+  readonly startedAt: string;
+  readonly completedAt?: string;
+  readonly checkpointId?: string;
+  readonly stats: ConsolidationRunStats;
+  readonly errorMessage?: string;
+}
+
+export interface ConsolidationProgressEvent {
+  readonly runId: string;
+  readonly mode: ConsolidationMode;
+  readonly progress: number;
+  readonly stage: string;
+}
+
+export interface MemoryProvenanceNode {
+  readonly id: string;
+  readonly layer: 'L1' | 'L2' | 'L3';
+  readonly label: string;
+  readonly group: string;
+}
+
+export interface MemoryProvenanceEdge {
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface MemoryProvenanceGraph {
+  readonly nodes: readonly MemoryProvenanceNode[];
+  readonly edges: readonly MemoryProvenanceEdge[];
+}
+
+export interface MemoryExportBundle {
+  readonly version: 1;
+  readonly exportedAt: string;
+  readonly l2: Readonly<Record<string, string>>;
+  readonly l3: Readonly<Record<string, string>>;
+}
+
 const CROCKFORD_BASE32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let lastUlidTime = 0;
 let lastUlidRandom = new Uint8Array(10);

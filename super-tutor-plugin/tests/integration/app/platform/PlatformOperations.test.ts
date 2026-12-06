@@ -28,8 +28,8 @@ describe('Phase 6.6-6.9 PlatformOperations (CLI/URI, Modules, Backup/Restore, Se
       '.super-tutor/learning/paths.json': '{"version":1,"topics":[]}',
     });
     const registry = new ModuleRegistry();
-    registry.register({ id: 'core-chat', name: 'Core Chat' });
-    registry.register({ id: 'learning', name: 'Learning', requires: ['core-chat'] });
+    registry.register({ id: 'core-chat', name: 'Core Chat', description: 'Core chat runtime' });
+    registry.register({ id: 'learning', name: 'Learning', description: 'Learning engine', requires: ['core-chat'] });
 
     const ops = new PlatformOperationsService(adapter, registry);
 

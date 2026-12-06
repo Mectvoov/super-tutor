@@ -33,6 +33,17 @@ import type {
 } from '@/core/memory/MemoryDocument';
 import type { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 import type {
+  BackupSnapshotManifest,
+  CalendarViewMode,
+  ChannelStatusRecord,
+  DoctorReport,
+  LearnerProfileRecord,
+  LearningAnalyticsSnapshot,
+  ProjectedCalendarItem,
+  TaskBoardItem,
+  TaskStatus,
+} from '@/core/platform/PlatformModels';
+import type {
   CompactionWatermark,
   ContextCompactionOptions,
   HistorySourceRecord,
@@ -328,6 +339,29 @@ export interface TutorSurfacesManagementPort {
   createVisualization(visualizerId: VisualizerId, title: string, payload: string): Promise<VisualizationArtifact>;
 }
 
+export interface TutorModuleStatusItem {
+  readonly id: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly readinessStatus: 'ready' | 'disabled' | 'blocked' | 'unavailable';
+  readonly readinessReason?: string;
+}
+
+export interface TutorPlatformManagementPort {
+  getProjectedCalendar(anchorIso: string, view: CalendarViewMode): readonly ProjectedCalendarItem[];
+  exportCalendarIcs(): string;
+  listTasks(): readonly TaskBoardItem[];
+  createTask(title: string): Promise<TaskBoardItem>;
+  transitionTaskStatus(taskId: string, toStatus: TaskStatus): Promise<TaskBoardItem>;
+  getAnalyticsSnapshot(): LearningAnalyticsSnapshot;
+  getActiveProfile(): LearnerProfileRecord;
+  listChannels(): readonly ChannelStatusRecord[];
+  listModules(): readonly TutorModuleStatusItem[];
+  setModuleEnabled(moduleId: string, enabled: boolean): Promise<readonly TutorModuleStatusItem[]>;
+  createBackupSnapshot(): Promise<BackupSnapshotManifest>;
+  runDoctor(): DoctorReport;
+}
+
 export interface TutorRuntimeServices {
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
@@ -344,6 +378,7 @@ export interface TutorRuntimeServices {
   readonly knowledgeManagement?: TutorKnowledgeManagementPort;
   readonly learningManagement?: TutorLearningManagementPort;
   readonly surfacesManagement?: TutorSurfacesManagementPort;
+  readonly platformManagement?: TutorPlatformManagementPort;
   consultSubagent(
     conversationId: string,
     args: SessionToolConsultSubagentArgs,

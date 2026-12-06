@@ -5,6 +5,7 @@ import {
   type SubagentExecutionOutput,
   type SubagentExecutionPort,
 } from '@/app/agents/SubagentDelegationService';
+import { PartnersAndProfilesService } from '@/app/collaboration/PartnersAndProfilesService';
 import { DocumentParserService } from '@/app/knowledge/DocumentParserService';
 import { HybridRetrievalService } from '@/app/knowledge/HybridRetrievalService';
 import { KnowledgeBaseManager } from '@/app/knowledge/KnowledgeBaseManager';
@@ -20,6 +21,9 @@ import { LearningPathStore } from '@/app/learning/LearningPathStore';
 import { LearnerMemoryStore } from '@/app/memory/LearnerMemoryStore';
 import { MemoryConsolidator } from '@/app/memory/MemoryConsolidator';
 import { MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
+import { PlatformOperationsService } from '@/app/platform/PlatformOperationsService';
+import { CalendarAndTaskService } from '@/app/productivity/CalendarAndTaskService';
+import { LearningAnalyticsService } from '@/app/productivity/LearningAnalyticsService';
 import { PracticeBankService } from '@/app/review/PracticeBankService';
 import { TutorRuntimeStateStore } from '@/app/storage/TutorRuntimeStateStore';
 import { JournalAndResearchService } from '@/app/surfaces/JournalAndResearchService';
@@ -49,6 +53,7 @@ import type {
   TutorKnowledgeManagementPort,
   TutorLearningManagementPort,
   TutorMemoryManagementPort,
+  TutorPlatformManagementPort,
   TutorRuntimeServices,
   TutorSurfacesManagementPort,
 } from '@/features/chat/ChatFeatureHost';
@@ -70,6 +75,10 @@ export interface TutorRuntimeComposition {
   readonly questionsAndSolve: QuestionAndSolveService;
   readonly journalAndResearch: JournalAndResearchService;
   readonly visualizerAndMedia: VisualizerAndMediaService;
+  readonly calendarAndTasks: CalendarAndTaskService;
+  readonly learningAnalytics: LearningAnalyticsService;
+  readonly partnersAndProfiles: PartnersAndProfilesService;
+  readonly platformOperations: PlatformOperationsService;
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
   readonly providerHealthTracker: ProviderHealthTracker;
@@ -244,6 +253,12 @@ function createDefaultModuleRegistry(): ModuleRegistry {
     description: 'Reading, Books (19 blocks), Notebooks/Co-Writer, Flashcards, Deep Questions/Mimic, Solve, Journal, Research, Visualizers & Media',
     requires: ['learning-engine', 'multi-agent'],
   });
+  registry.register({
+    id: 'productivity-platform',
+    name: 'Productivity, Collaboration & Platform',
+    description: 'Calendar, Kanban Tasks, Real-Evidence Analytics, Partners/Profiles, 16 Channels, Backup & Doctor',
+    requires: ['learning-surfaces', 'partner-groups'],
+  });
   registry.validateDependencyGraph();
   return registry;
 }
@@ -393,6 +408,19 @@ export async function createTutorRuntimeComposition(options: {
     tutorModelExecutor,
   );
 
+  const calendarAndTasks = new CalendarAndTaskService(
+    options.storage.getAdapter(),
+    learningEngine,
+    tutorModelExecutor,
+  );
+  await calendarAndTasks.load();
+
+  const learningAnalytics = new LearningAnalyticsService(
+    learningEngine,
+    readingAndBooks,
+    journalAndResearch,
+  );
+
   const moduleRegistry = createDefaultModuleRegistry();
   const capabilityRegistry = createDefaultCapabilityRegistry();
   capabilityRegistry.register({
@@ -427,6 +455,20 @@ export async function createTutorRuntimeComposition(options: {
     onStateChanged: (snapshot) => stateStore.saveSubagentState(snapshot),
   });
   subagentDelegation.hydrateState(persisted.subagents);
+
+  const partnersAndProfiles = new PartnersAndProfilesService(
+    options.storage.getAdapter(),
+    subagentDelegation,
+    memoryTraces,
+  );
+  await partnersAndProfiles.load();
+
+  const platformOperations = new PlatformOperationsService(
+    options.storage.getAdapter(),
+    moduleRegistry,
+    providerHealthTracker,
+  );
+  await platformOperations.load();
 
   const partnerGroups = new PartnerGroupService(
     subagentDelegation,
@@ -626,6 +668,35 @@ export async function createTutorRuntimeComposition(options: {
       visualizerAndMedia.createVisualization({ visualizerId, title, payload }),
   };
 
+  const platformManagement: TutorPlatformManagementPort = {
+    getProjectedCalendar: (anchorIso, view) => calendarAndTasks.getProjectedCalendar(anchorIso, view),
+    exportCalendarIcs: () => calendarAndTasks.exportToIcs(),
+    listTasks: () => calendarAndTasks.listTasks(),
+    createTask: (title) => calendarAndTasks.createTask({ title }),
+    transitionTaskStatus: (taskId, toStatus) => calendarAndTasks.transitionTaskStatus(taskId, toStatus),
+    getAnalyticsSnapshot: () => learningAnalytics.computeSnapshot(),
+    getActiveProfile: () => partnersAndProfiles.getActiveProfile(),
+    listChannels: () => partnersAndProfiles.listChannels(),
+    listModules: () => platformOperations.listModules(),
+    setModuleEnabled: (moduleId, enabled) => platformOperations.setModuleEnabled(moduleId, enabled),
+    createBackupSnapshot: () => platformOperations.createBackupSnapshot([
+      '.super-tutor/runtime-state.json',
+      '.super-tutor/learning/paths.json',
+      '.super-tutor/learning/progress.json',
+      '.super-tutor/learning/ledger.json',
+      '.super-tutor/learning/practice-sm2.json',
+      '.super-tutor/learning/flashcards.json',
+      '.super-tutor/platform/calendar.json',
+      '.super-tutor/platform/tasks.json',
+      '.super-tutor/platform/collaboration.json',
+      '.super-tutor/platform/modules.json',
+    ]),
+    runDoctor: () => platformOperations.runDoctor({
+      vaultWriteEnabled: Boolean(vaultSource?.getScope().allowWrites),
+      configuredSidecarCount: partnersAndProfiles.listChannels().filter(c => c.connected).length,
+    }),
+  };
+
   const services: TutorRuntimeServices = {
     moduleRegistry,
     capabilityRegistry,
@@ -647,6 +718,7 @@ export async function createTutorRuntimeComposition(options: {
     knowledgeManagement,
     learningManagement,
     surfacesManagement,
+    platformManagement,
     consultSubagent: (conversationId, args, signal, turnId) =>
       subagentDelegation.consult({
         parentConversationId: conversationId,
@@ -783,6 +855,10 @@ export async function createTutorRuntimeComposition(options: {
     questionsAndSolve,
     journalAndResearch,
     visualizerAndMedia,
+    calendarAndTasks,
+    learningAnalytics,
+    partnersAndProfiles,
+    platformOperations,
     moduleRegistry,
     capabilityRegistry,
     providerHealthTracker,

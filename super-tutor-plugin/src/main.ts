@@ -60,6 +60,7 @@ import { TutorLearningModal } from './features/learning/TutorLearningModal';
 import { TutorMemoryModal } from './features/memory/TutorMemoryModal';
 import { PartnerGroupApprovalModal } from './features/partner-groups/PartnerGroupApprovalModal';
 import { TutorAgentsModal } from './features/partner-groups/TutorAgentsModal';
+import { TutorPlatformModal } from './features/platform/TutorPlatformModal';
 import { ClaudianSettingTab } from './features/settings/ClaudianSettings';
 import { TutorSurfacesModal } from './features/surfaces/TutorSurfacesModal';
 import { getBuiltInProviderDefaultConfigs } from './providers/defaultProviderConfigs';
@@ -246,6 +247,41 @@ export default class ClaudianPlugin extends Plugin {
             new TutorSurfacesModal(this.app, this.tutorRuntime.services.surfacesManagement).open();
           }
         },
+      });
+
+      this.addCommand({
+        id: 'productivity-and-platform',
+        name: 'Open productivity, collaboration, and platform hub',
+        callback: () => {
+          if (this.tutorRuntime.services.platformManagement) {
+            new TutorPlatformModal(this.app, this.tutorRuntime.services.platformManagement).open();
+          }
+        },
+      });
+
+      this.addCommand({
+        id: 'doctor',
+        name: 'Run diagnostics',
+        callback: () => {
+          if (this.tutorRuntime.services.platformManagement) {
+            const report = this.tutorRuntime.services.platformManagement.runDoctor();
+            new Notice(`Diagnostics: ${report.overallStatus} (${report.checks.length} checks).`);
+          }
+        },
+      });
+
+      this.tutorRuntime.platformOperations.registerUriHandler('dashboard', () => {
+        if (this.tutorRuntime.services.learningManagement) {
+          new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement).open();
+        }
+      });
+      this.tutorRuntime.platformOperations.registerUriHandler('platform', () => {
+        if (this.tutorRuntime.services.platformManagement) {
+          new TutorPlatformModal(this.app, this.tutorRuntime.services.platformManagement).open();
+        }
+      });
+      this.registerObsidianProtocolHandler('super-tutor', (params) => {
+        this.tutorRuntime.platformOperations.dispatchUriAction(params);
       });
 
       this.addCommand({

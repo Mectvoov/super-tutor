@@ -242,6 +242,9 @@ export class ClaudianSettingTab extends PluginSettingTab {
       void renderProviderTab(this.activeProviderTab);
     }
 
+    const fallbackHost = providersContent.createDiv({ cls: 'super-tutor-fallback-providers-host' });
+    this.renderFallbackProvidersSection(fallbackHost, providerTabs);
+
     return () => {
       if (renderGeneration !== this.renderGeneration) return;
       void this.textEdits.flush();
@@ -252,6 +255,61 @@ export class ClaudianSettingTab extends PluginSettingTab {
       this.refreshTitleModelOptions = null;
       this.syncProviderEnablement = null;
     };
+  }
+
+  private renderFallbackProvidersSection(
+    container: HTMLElement,
+    providerTabs: readonly ProviderId[],
+  ): void {
+    const redraw = (): void => {
+      container.empty();
+      new AccessibleSetting(container)
+        .setName('Fallback providers')
+        .setDesc('Ordered backup providers used only when the primary provider fails before producing output or accepting a turn.')
+        .setHeading();
+
+      const current = this.host.getCommittedSettings().tutorFallbackProviders ?? [];
+      for (let i = 0; i < current.length; i += 1) {
+        const entry = current[i];
+        const row = container.createDiv({ cls: 'super-tutor-fallback-row' });
+        row.createSpan({
+          text: `${i + 1}. ${entry.providerId}${entry.model ? ` (${entry.model})` : ''} `,
+        });
+        if (i > 0) {
+          const upBtn = row.createEl('button', { text: 'Up', attr: { type: 'button' } });
+          upBtn.addEventListener('click', () => {
+            const next = [...current];
+            [next[i - 1], next[i]] = [next[i], next[i - 1]];
+            void this.host.mutateSettings(s => { s.tutorFallbackProviders = next; }).then(redraw);
+          });
+        }
+        const removeBtn = row.createEl('button', { text: 'Remove', attr: { type: 'button' } });
+        removeBtn.addEventListener('click', () => {
+          const next = current.filter((_, idx) => idx !== i);
+          void this.host.mutateSettings(s => { s.tutorFallbackProviders = next; }).then(redraw);
+        });
+      }
+
+      const addRow = container.createDiv({ cls: 'super-tutor-fallback-add' });
+      const providerSelect = addRow.createEl('select', { attr: { 'aria-label': 'Fallback provider' } });
+      for (const pid of providerTabs) {
+        providerSelect.createEl('option', {
+          value: pid,
+          text: ProviderRegistry.getProviderDisplayName(pid),
+        });
+      }
+      const modelInput = addRow.createEl('input', {
+        attr: { type: 'text', placeholder: 'Optional model ID', 'aria-label': 'Fallback model ID' },
+      });
+      const addBtn = addRow.createEl('button', { text: 'Add fallback', attr: { type: 'button' } });
+      addBtn.addEventListener('click', () => {
+        const providerId = providerSelect.value;
+        const model = modelInput.value.trim() || undefined;
+        const next = [...current, { providerId, ...(model ? { model } : {}) }];
+        void this.host.mutateSettings(s => { s.tutorFallbackProviders = next; }).then(redraw);
+      });
+    };
+    redraw();
   }
 
   private renderGeneralTab(container: HTMLElement): void {

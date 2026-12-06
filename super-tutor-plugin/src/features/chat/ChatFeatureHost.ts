@@ -136,6 +136,56 @@ export interface TutorConversationContextPort {
   clearConversationContext(conversationId: string): Promise<void>;
 }
 
+export interface TutorSubagentSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly providerId: ProviderId;
+  readonly modelId: string;
+  readonly maxConsultsPerTurn?: number;
+}
+
+export interface TutorPartnerGroupSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly members: readonly { readonly subagentId: string; readonly role: string }[];
+  readonly whiteboard: readonly {
+    readonly id: string;
+    readonly authorId: string;
+    readonly content: string;
+  }[];
+}
+
+export interface TutorAgentsManagementPort extends PartnerGroupApprovalPort {
+  listAvailableProviderIds(): readonly ProviderId[];
+  listSubagents(): readonly TutorSubagentSummary[];
+  registerSubagent(descriptor: TutorSubagentSummary): void;
+  runDelegatedTask(
+    subagentId: string,
+    prompt: string,
+    signal?: AbortSignal,
+  ): Promise<SessionToolConsultSubagentResult>;
+  runOrchestratedPipeline(
+    goal: string,
+    stageSubagentIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<Readonly<Record<string, unknown>>>;
+  listPartnerGroups(): readonly TutorPartnerGroupSummary[];
+  createPartnerGroup(options: {
+    readonly id: string;
+    readonly name: string;
+    readonly memberSubagentIds: readonly string[];
+    readonly requirePeerApproval?: boolean;
+  }): void;
+  pinWhiteboard(groupId: string, authorId: string, content: string): void;
+  unpinWhiteboard(groupId: string, entryId: string): void;
+  requestPeerInvocation(
+    groupId: string,
+    requesterId: string,
+    targetSubagentId: string,
+    prompt: string,
+  ): Promise<void>;
+}
+
 export interface TutorRuntimeServices {
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
@@ -144,12 +194,15 @@ export interface TutorRuntimeServices {
   readonly defaultCapabilityIds: readonly string[];
   readonly contextCompaction: ContextCompactionOptions;
   readonly fallbackProviders?: readonly FallbackProviderCandidate[];
+  getFallbackProviders?(): readonly FallbackProviderCandidate[];
   readonly contextPersistence: TutorConversationContextPort;
   readonly partnerApprovals: PartnerGroupApprovalPort;
+  readonly agentsManagement?: TutorAgentsManagementPort;
   consultSubagent(
     conversationId: string,
     args: SessionToolConsultSubagentArgs,
     signal: AbortSignal,
+    turnId?: string,
   ): Promise<SessionToolConsultSubagentResult>;
 }
 

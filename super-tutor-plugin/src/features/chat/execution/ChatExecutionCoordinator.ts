@@ -304,6 +304,10 @@ export class ChatExecutionCoordinator {
     return this.deps.workingDirectory;
   }
 
+  getActiveTurnId(): string | null {
+    return this.#activeExecution?.run.turnId ?? null;
+  }
+
   constructor(private readonly deps: ChatExecutionCoordinatorDeps) {
     this.#supervisor = new ExecutionSessionSupervisor(deps.lifecycleRegistry);
     this.#interactions = new ExecutionInteractions({

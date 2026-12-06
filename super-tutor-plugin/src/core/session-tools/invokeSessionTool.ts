@@ -1,6 +1,6 @@
 import type { ProviderToolPolicy } from '@/core/execution/ProviderExecutionRequest';
 import {
-  isSessionToolPolicyAllowed,
+  isSessionToolAuthorizedForPolicy,
   type ProviderSessionToolPort,
 } from '@/core/execution/ProviderSessionToolPort';
 import {
@@ -18,6 +18,8 @@ export interface SessionToolInvocation {
   readonly toolPolicy: ProviderToolPolicy | undefined;
   /** Signal of the run that owns the native call, merged with any native cancellation. */
   readonly signal: AbortSignal;
+  /** Parent turn identifier used for per-turn consultation budgets. */
+  readonly turnId?: string;
 }
 
 const DENIED = 'Session tools are only available in Super Tutor main chat sessions with the default tool policy.';
@@ -29,8 +31,8 @@ export async function invokeSessionTool(
   args: unknown,
   invocation: SessionToolInvocation,
 ): Promise<SessionToolResult> {
-  const { port, toolPolicy, signal } = invocation;
-  if (!port || !isSessionToolPolicyAllowed(toolPolicy)) return toolError(DENIED);
+  const { port, toolPolicy, signal, turnId } = invocation;
+  if (!port || !isSessionToolAuthorizedForPolicy(name, toolPolicy)) return toolError(DENIED);
   const decoded = decodeSessionToolCall(name, args);
   if (!decoded.ok) return toolError(decoded.error);
   if (signal.aborted) return toolError(CANCELLED);
@@ -41,7 +43,7 @@ export async function invokeSessionTool(
       if (!port.consultSubagent) {
         return toolError('Subagent consultation is not configured for this session.');
       }
-      const value = await port.consultSubagent(call.args, signal);
+      const value = await port.consultSubagent(call.args, signal, turnId);
       return { isError: value.status === 'error' || value.status === 'unavailable' || value.status === 'budget_exceeded', text: JSON.stringify(value) };
     }
     const value = call.tool === TOOL_CLAUDIAN_LIST_DESTINATIONS ? await port.list(call.args, signal)

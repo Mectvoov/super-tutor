@@ -140,6 +140,8 @@ export interface ClaudianSettings {
   // Provider selection
   settingsProvider: string;  // ProviderId — which provider's model/effort is projected to top-level fields
   lastSelectedChatModel: StoredChatModelSelection | null;
+  /** Ordered fallback providers consulted when the primary provider fails before output/acceptance. */
+  tutorFallbackProviders?: Array<{ readonly providerId: string; readonly model?: string }>;
   /** Null starts inline edits from the active chat selection. */
   inlineEditModel: StoredInlineEditModelSelection | null;
   savedProviderModel: Partial<Record<string, string>>;

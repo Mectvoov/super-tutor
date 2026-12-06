@@ -479,7 +479,7 @@ export class MainTurnExecution {
     signal: AbortSignal,
   ): Promise<ChatExecutionResult> {
     const tutorRuntime = this.deps.plugin.tutorRuntime;
-    const fallbacks = tutorRuntime?.fallbackProviders ?? [];
+    const fallbacks = tutorRuntime?.getFallbackProviders?.() ?? tutorRuntime?.fallbackProviders ?? [];
     let currentProviderId = this.deps.getProviderId();
     let currentSubmission = initialSubmission;
     const attemptedProviders = new Set<ProviderId>([currentProviderId]);

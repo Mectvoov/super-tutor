@@ -56,6 +56,7 @@ import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
 import { PartnerGroupApprovalModal } from './features/partner-groups/PartnerGroupApprovalModal';
+import { TutorAgentsModal } from './features/partner-groups/TutorAgentsModal';
 import { ClaudianSettingTab } from './features/settings/ClaudianSettings';
 import { getBuiltInProviderDefaultConfigs } from './providers/defaultProviderConfigs';
 import { SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG } from './shared/icons';
@@ -190,6 +191,16 @@ export default class ClaudianPlugin extends Plugin {
         name: 'Review partner group approvals',
         callback: () => {
           new PartnerGroupApprovalModal(this.app, this.tutorRuntime.services.partnerApprovals).open();
+        },
+      });
+
+      this.addCommand({
+        id: 'manage-agents-and-groups',
+        name: 'Manage subagents, pipelines, and partner groups',
+        callback: () => {
+          if (this.tutorRuntime.services.agentsManagement) {
+            new TutorAgentsModal(this.app, this.tutorRuntime.services.agentsManagement).open();
+          }
         },
       });
 
@@ -366,6 +377,7 @@ export default class ClaudianPlugin extends Plugin {
     this.tutorRuntime = await createTutorRuntimeComposition({
       storage: domains.storage,
       providerHost: this.providerHost,
+      getFallbackProviders: () => settings.getCommittedSettings().tutorFallbackProviders ?? [],
     });
     this.chatHost = new ClaudianChatFeatureHost({
       ...featureDomains,

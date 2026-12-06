@@ -16,8 +16,10 @@ import type { ProviderHost } from '@/core/providers/ProviderHost';
 import { ProviderRegistry } from '@/core/providers/ProviderRegistry';
 import type {
   PartnerGroupApprovalItem,
+  TutorAgentsManagementPort,
   TutorRuntimeServices,
 } from '@/features/chat/ChatFeatureHost';
+import type { FallbackProviderCandidate } from '@/features/chat/execution/turnFailover';
 
 export interface TutorRuntimeComposition {
   readonly stateStore: TutorRuntimeStateStore;
@@ -187,6 +189,7 @@ export async function createTutorRuntimeComposition(options: {
   readonly storage: Pick<SharedAppStorage, 'getAdapter'>;
   readonly providerHost: ProviderHost;
   readonly subagentPort?: SubagentExecutionPort;
+  readonly getFallbackProviders?: () => readonly FallbackProviderCandidate[];
 }): Promise<TutorRuntimeComposition> {
   const stateStore = new TutorRuntimeStateStore(options.storage.getAdapter());
   const persisted = await stateStore.load();
@@ -209,7 +212,90 @@ export async function createTutorRuntimeComposition(options: {
   );
   partnerGroups.hydrateState(persisted.partnerGroups);
 
-  let consultSeq = 0;
+  const partnerApprovals = {
+    listPendingApprovals: (): readonly PartnerGroupApprovalItem[] =>
+      partnerGroups.listPendingInvocations().map((inv) => ({
+        invocationId: inv.id,
+        groupId: inv.groupId,
+        groupName: partnerGroups.getGroup(inv.groupId)?.name ?? inv.groupId,
+        requesterId: inv.requesterId,
+        targetSubagentId: inv.targetSubagentId,
+        prompt: inv.prompt,
+      })),
+    approveInvocation: async (invocationId: string, signal?: AbortSignal) => {
+      await partnerGroups.approvePeerInvocation(invocationId, signal);
+    },
+    rejectInvocation: (invocationId: string, reason: string) => {
+      partnerGroups.rejectPeerInvocation(invocationId, reason);
+    },
+  };
+
+  const agentsManagement: TutorAgentsManagementPort = {
+    ...partnerApprovals,
+    listAvailableProviderIds: () => ProviderRegistry.getRegisteredProviderIds(),
+    listSubagents: () => subagentDelegation.listSubagents(),
+    registerSubagent: (descriptor) => { subagentDelegation.registerSubagent(descriptor); },
+    runDelegatedTask: (subagentId, prompt, signal) =>
+      subagentDelegation.handoff({
+        parentConversationId: 'agents-modal',
+        subagentId,
+        prompt,
+        signal,
+      }),
+    runOrchestratedPipeline: async (goal, stageSubagentIds, signal) => {
+      const stages = stageSubagentIds.map((subagentId) => [
+        {
+          id: subagentId,
+          name: subagentId,
+          run: async ({ goal: stageGoal, priorOutputs, signal: stageSignal }: {
+            readonly goal: string;
+            readonly priorOutputs: Readonly<Record<string, unknown>>;
+            readonly signal?: AbortSignal;
+          }) => {
+            const contextSummary = Object.keys(priorOutputs).length > 0
+              ? `Prior stage outputs:\n${JSON.stringify(priorOutputs, null, 2)}`
+              : undefined;
+            const res = await subagentDelegation.handoff({
+              parentConversationId: 'orchestrator-pipeline',
+              subagentId,
+              prompt: stageGoal,
+              contextSummary,
+              signal: stageSignal,
+            });
+            return res.text ?? res.errorMessage ?? res.status;
+          },
+        },
+      ]);
+      const outcome = await orchestrator.runStagedPipeline(goal, stages, signal);
+      return outcome.outputs;
+    },
+    listPartnerGroups: () => partnerGroups.listGroups(),
+    createPartnerGroup: (groupOptions) => {
+      partnerGroups.createGroup({
+        id: groupOptions.id,
+        name: groupOptions.name,
+        requirePeerApproval: groupOptions.requirePeerApproval ?? true,
+        members: groupOptions.memberSubagentIds.map((subagentId) => ({
+          subagentId,
+          role: 'member',
+        })),
+      });
+    },
+    pinWhiteboard: (groupId, authorId, content) => {
+      partnerGroups.pinToWhiteboard(groupId, authorId, content);
+    },
+    unpinWhiteboard: (groupId, entryId) => {
+      partnerGroups.unpinFromWhiteboard(groupId, entryId);
+    },
+    requestPeerInvocation: async (groupId, requesterId, targetSubagentId, prompt) => {
+      await partnerGroups.requestPeerInvocation({
+        groupId,
+        requesterId,
+        targetSubagentId,
+        prompt,
+      });
+    },
+  };
 
   const services: TutorRuntimeServices = {
     moduleRegistry,
@@ -218,6 +304,7 @@ export async function createTutorRuntimeComposition(options: {
     orchestrator,
     defaultCapabilityIds: ['tutor-runtime'],
     contextCompaction: DEFAULT_CONTEXT_COMPACTION,
+    getFallbackProviders: () => options.getFallbackProviders?.() ?? [],
     contextPersistence: {
       getConversationContext: (conversationId) => stateStore.getConversationContext(conversationId),
       saveConversationContext: (conversationId, patch) =>
@@ -225,27 +312,12 @@ export async function createTutorRuntimeComposition(options: {
       clearConversationContext: (conversationId) =>
         stateStore.clearConversationContext(conversationId),
     },
-    partnerApprovals: {
-      listPendingApprovals: (): readonly PartnerGroupApprovalItem[] =>
-        partnerGroups.listPendingInvocations().map((inv) => ({
-          invocationId: inv.id,
-          groupId: inv.groupId,
-          groupName: partnerGroups.getGroup(inv.groupId)?.name ?? inv.groupId,
-          requesterId: inv.requesterId,
-          targetSubagentId: inv.targetSubagentId,
-          prompt: inv.prompt,
-        })),
-      approveInvocation: async (invocationId: string, signal?: AbortSignal) => {
-        await partnerGroups.approvePeerInvocation(invocationId, signal);
-      },
-      rejectInvocation: (invocationId: string, reason: string) => {
-        partnerGroups.rejectPeerInvocation(invocationId, reason);
-      },
-    },
-    consultSubagent: (conversationId, args, signal) =>
+    partnerApprovals,
+    agentsManagement,
+    consultSubagent: (conversationId, args, signal, turnId) =>
       subagentDelegation.consult({
         parentConversationId: conversationId,
-        turnId: `tool-${++consultSeq}`,
+        turnId: turnId ?? 'active-turn',
         subagentId: args.subagentId,
         prompt: args.prompt,
         contextSummary: args.contextSummary,

@@ -129,12 +129,15 @@ export class VisualizerAndMediaService {
     readonly concept: string;
     readonly renderViaSidecar?: boolean;
     readonly signal?: AbortSignal;
+    readonly onProgress?: (stage: string, percent: number) => void;
   }): Promise<ManimAnimationJob> {
+    input.onProgress?.('storyboard', 15);
     const storyboard = await this.executor({
       systemPrompt: 'Design a concise scene-by-scene Manim mathematical animation storyboard.',
       userPrompt: `Concept: ${input.concept}`,
       signal: input.signal,
     });
+    input.onProgress?.('code_generation', 45);
     const pythonCode = await this.executor({
       systemPrompt: 'Generate a self-contained Manim Scene Python class for the storyboard.',
       userPrompt: `Concept: ${input.concept}\nStoryboard:\n${storyboard}`,
@@ -143,6 +146,7 @@ export class VisualizerAndMediaService {
 
     const id = `manim_${Date.now()}`;
     if (!input.renderViaSidecar) {
+      input.onProgress?.('code_ready', 100);
       return { id, concept: input.concept, storyboard, pythonCode, status: 'code_ready' };
     }
     if (!this.sidecarConfig.manimEndpointUrl) {
@@ -156,10 +160,11 @@ export class VisualizerAndMediaService {
       };
     }
 
+    input.onProgress?.('sidecar_render', 75);
     const rendered = await this.postSidecar(this.sidecarConfig.manimEndpointUrl, {
       concept: input.concept,
       pythonCode,
-    });
+    }, input.signal);
     if (!rendered.ok) {
       return {
         id,
@@ -170,6 +175,7 @@ export class VisualizerAndMediaService {
         errorMessage: rendered.error,
       };
     }
+    input.onProgress?.('rendered', 100);
     return {
       id,
       concept: input.concept,
@@ -188,7 +194,9 @@ export class VisualizerAndMediaService {
     readonly topicOutline: string;
     readonly renderViaSidecar?: boolean;
     readonly signal?: AbortSignal;
+    readonly onProgress?: (stage: string, percent: number) => void;
   }): Promise<VideoLessonProject> {
+    input.onProgress?.('storyboard', 25);
     const raw = await this.executor({
       systemPrompt: 'Plan a video lesson storyboard as strict JSON array of scenes: [{"sceneIndex":1,"title":"...","narrationScript":"...","visualCue":"...","durationSec":20}].',
       userPrompt: `Title: ${input.title}\nOutline: ${input.topicOutline}`,
@@ -208,6 +216,7 @@ export class VisualizerAndMediaService {
 
     const id = `vidlesson_${Date.now()}`;
     if (!input.renderViaSidecar) {
+      input.onProgress?.('storyboard_ready', 100);
       return { id, title: input.title, scenes, status: 'storyboard_ready' };
     }
     if (!this.sidecarConfig.remotionEndpointUrl) {
@@ -220,13 +229,15 @@ export class VisualizerAndMediaService {
       };
     }
 
+    input.onProgress?.('sidecar_render', 75);
     const rendered = await this.postSidecar(this.sidecarConfig.remotionEndpointUrl, {
       title: input.title,
       scenes,
-    });
+    }, input.signal);
     if (!rendered.ok) {
       return { id, title: input.title, scenes, status: 'error', errorMessage: rendered.error };
     }
+    input.onProgress?.('rendered', 100);
     return { id, title: input.title, scenes, status: 'rendered', outputVideoUrl: rendered.mediaUrl };
   }
 
@@ -239,7 +250,9 @@ export class VisualizerAndMediaService {
     readonly voice?: string;
     readonly synthesizeViaSidecar?: boolean;
     readonly signal?: AbortSignal;
+    readonly onProgress?: (stage: string, percent: number) => void;
   }): Promise<AudioOverviewJob> {
+    input.onProgress?.('script_generation', 30);
     const voice = input.voice?.trim() || 'alloy';
     const script = await this.executor({
       systemPrompt: 'Write a clear, engaging spoken audio lesson script grounded strictly in the provided source text.',
@@ -250,6 +263,7 @@ export class VisualizerAndMediaService {
     const id = `audio_${Date.now()}`;
     const sourceRefs = [...(input.sourceRefs ?? [])];
     if (!input.synthesizeViaSidecar) {
+      input.onProgress?.('script_ready', 100);
       return { id, title: input.title, voice, script, sourceRefs, status: 'script_ready' };
     }
     if (!this.sidecarConfig.ttsEndpointUrl) {
@@ -264,14 +278,16 @@ export class VisualizerAndMediaService {
       };
     }
 
+    input.onProgress?.('sidecar_synthesis', 75);
     const synth = await this.postSidecar(this.sidecarConfig.ttsEndpointUrl, {
       title: input.title,
       voice,
       script,
-    });
+    }, input.signal);
     if (!synth.ok) {
       return { id, title: input.title, voice, script, sourceRefs, status: 'error', errorMessage: synth.error };
     }
+    input.onProgress?.('synthesized', 100);
     return {
       id,
       title: input.title,
@@ -283,10 +299,53 @@ export class VisualizerAndMediaService {
     };
   }
 
+  async testSidecarHealth(
+    endpointUrl: string,
+    signal?: AbortSignal,
+  ): Promise<{ readonly ok: boolean; readonly statusCode?: number; readonly latencyMs: number; readonly error?: string }> {
+    const trimmed = endpointUrl.trim();
+    if (!trimmed) {
+      return { ok: false, latencyMs: 0, error: 'Endpoint URL is empty.' };
+    }
+    if (signal?.aborted) {
+      return { ok: false, latencyMs: 0, error: 'Health check cancelled.' };
+    }
+    const fetcher = this.fetchImpl ?? (typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch.bind(window)
+      : undefined);
+    if (!fetcher) {
+      return { ok: false, latencyMs: 0, error: 'No HTTP fetch implementation available.' };
+    }
+    const healthUrl = trimmed.endsWith('/health') ? trimmed : `${trimmed.replace(/\/+$/, '')}/health`;
+    const start = Date.now();
+    try {
+      const response = await fetcher(healthUrl, {
+        method: 'GET',
+        headers: this.sidecarConfig.apiKey ? { Authorization: `Bearer ${this.sidecarConfig.apiKey}` } : {},
+        signal,
+      });
+      const latencyMs = Date.now() - start;
+      if (!response.ok) {
+        return { ok: false, statusCode: response.status, latencyMs, error: `HTTP ${response.status}` };
+      }
+      return { ok: true, statusCode: response.status, latencyMs };
+    } catch (error) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - start,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
   private async postSidecar(
     endpointUrl: string,
     payload: unknown,
+    signal?: AbortSignal,
   ): Promise<{ readonly ok: boolean; readonly mediaUrl?: string; readonly notes?: string; readonly error?: string }> {
+    if (signal?.aborted) {
+      return { ok: false, error: 'Sidecar request cancelled.' };
+    }
     const fetcher = this.fetchImpl ?? (typeof window !== 'undefined' && typeof window.fetch === 'function'
       ? window.fetch.bind(window)
       : undefined);
@@ -301,6 +360,7 @@ export class VisualizerAndMediaService {
           ...(this.sidecarConfig.apiKey ? { Authorization: `Bearer ${this.sidecarConfig.apiKey}` } : {}),
         },
         body: JSON.stringify(payload),
+        signal,
       });
       if (!response.ok) {
         return { ok: false, error: `Sidecar returned HTTP ${response.status}.` };

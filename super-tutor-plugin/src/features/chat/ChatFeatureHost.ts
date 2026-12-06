@@ -35,11 +35,14 @@ import type { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 import type {
   BackupSnapshotManifest,
   CalendarViewMode,
+  ChannelBridgeConfig,
   ChannelStatusRecord,
   DoctorReport,
   LearnerProfileRecord,
   LearningAnalyticsSnapshot,
+  MessagingChannelId,
   ProjectedCalendarItem,
+  SidecarHealthCheckResult,
   TaskBoardItem,
   TaskStatus,
 } from '@/core/platform/PlatformModels';
@@ -413,6 +416,7 @@ export interface TutorSurfacesManagementPort {
   runDeepResearch(topic: string): Promise<DeepResearchRun>;
   cancelResearch(runId: string): boolean;
   createVisualization(visualizerId: VisualizerId, title: string, payload: string): Promise<VisualizationArtifact>;
+  testMediaSidecarHealth(endpointUrl: string): Promise<SidecarHealthCheckResult>;
 }
 
 export interface TutorModuleStatusItem {
@@ -432,6 +436,8 @@ export interface TutorPlatformManagementPort {
   getAnalyticsSnapshot(): LearningAnalyticsSnapshot;
   getActiveProfile(): LearnerProfileRecord;
   listChannels(): readonly ChannelStatusRecord[];
+  configureChannel(config: ChannelBridgeConfig): Promise<ChannelStatusRecord>;
+  probeChannelHealth(channelId: MessagingChannelId): Promise<ChannelStatusRecord>;
   listModules(): readonly TutorModuleStatusItem[];
   setModuleEnabled(moduleId: string, enabled: boolean): Promise<readonly TutorModuleStatusItem[]>;
   createBackupSnapshot(): Promise<BackupSnapshotManifest>;

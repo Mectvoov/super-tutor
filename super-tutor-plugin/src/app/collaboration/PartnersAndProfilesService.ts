@@ -26,6 +26,10 @@ export class PartnersAndProfilesService {
   private readonly conversations = new Map<string, PartnerMessageRecord[]>();
   private readonly profiles = new Map<string, LearnerProfileRecord>();
   private readonly channels = new Map<MessagingChannelId, ChannelBridgeConfig>();
+  private readonly channelHealth = new Map<
+    MessagingChannelId,
+    { readonly healthy: boolean; readonly checkedAt: string; readonly error?: string }
+  >();
   private activeProfileId = 'default';
 
   constructor(
@@ -212,12 +216,23 @@ export class PartnersAndProfilesService {
     return MESSAGING_CHANNEL_IDS.map((channelId) => {
       const cfg = this.channels.get(channelId);
       const configured = Boolean(cfg?.bridgeEndpointUrl.trim());
+      const health = this.channelHealth.get(channelId);
+      const healthStatus: ChannelStatusRecord['healthStatus'] = !configured
+        ? 'unconfigured'
+        : !health
+          ? 'unknown'
+          : health.healthy
+            ? 'healthy'
+            : 'unhealthy';
       return {
         channelId,
         enabled: Boolean(cfg?.enabled),
         authorizedByUser: Boolean(cfg?.authorizedByUser),
-        connected: Boolean(cfg?.enabled && cfg?.authorizedByUser && configured),
+        connected: Boolean(cfg?.enabled && cfg?.authorizedByUser && configured && health?.healthy === true),
         mode: configured ? 'bridge_configured' : 'unconfigured',
+        healthStatus,
+        ...(health?.checkedAt ? { lastCheckedAt: health.checkedAt } : {}),
+        ...(health?.error ? { lastError: health.error } : {}),
       };
     });
   }
@@ -227,8 +242,62 @@ export class PartnersAndProfilesService {
       throw new Error(`Channel "${config.channelId}" cannot be enabled without explicit user authorization.`);
     }
     this.channels.set(config.channelId, config);
+    // Reset cached health whenever configuration changes until actively probed
+    this.channelHealth.delete(config.channelId);
     await this.persist();
     return this.listChannels().find(c => c.channelId === config.channelId)!;
+  }
+
+  /**
+   * Actively probes a configured channel bridge `/health` endpoint instead of
+   * inferring connectivity from static configuration (closes G-16).
+   */
+  async probeChannelHealth(
+    channelId: MessagingChannelId,
+    signal?: AbortSignal,
+  ): Promise<ChannelStatusRecord> {
+    const cfg = this.channels.get(channelId);
+    const now = new Date().toISOString();
+    if (!cfg || !cfg.bridgeEndpointUrl.trim()) {
+      this.channelHealth.delete(channelId);
+      return this.listChannels().find(c => c.channelId === channelId)!;
+    }
+    const fetcher = this.fetchImpl ?? (typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch.bind(window)
+      : undefined);
+    if (!fetcher) {
+      this.channelHealth.set(channelId, {
+        healthy: false,
+        checkedAt: now,
+        error: 'No HTTP fetch implementation available.',
+      });
+      return this.listChannels().find(c => c.channelId === channelId)!;
+    }
+    const base = cfg.bridgeEndpointUrl.trim().replace(/\/+$/, '');
+    const healthUrl = base.endsWith('/health') ? base : `${base}/health`;
+    try {
+      const response = await fetcher(healthUrl, {
+        method: 'GET',
+        headers: cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {},
+        signal,
+      });
+      if (!response.ok) {
+        this.channelHealth.set(channelId, {
+          healthy: false,
+          checkedAt: now,
+          error: `Bridge health endpoint returned HTTP ${response.status}.`,
+        });
+      } else {
+        this.channelHealth.set(channelId, { healthy: true, checkedAt: now });
+      }
+    } catch (error) {
+      this.channelHealth.set(channelId, {
+        healthy: false,
+        checkedAt: now,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return this.listChannels().find(c => c.channelId === channelId)!;
   }
 
   async handleInboundChannelMessage(

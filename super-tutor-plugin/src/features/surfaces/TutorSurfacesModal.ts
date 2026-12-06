@@ -5,11 +5,13 @@ import {
   DEEP_QUESTION_TYPES,
   type DeepQuestionType,
   type ReadingMediaKind,
+  type VisualizationArtifact,
   VISUALIZER_IDS,
   type VisualizerId,
 } from '@/core/surfaces/SurfaceModels';
 import type { TutorSurfacesManagementPort } from '@/features/chat/ChatFeatureHost';
 import { renderBookBlock } from '@/features/surfaces/BookBlockRenderer';
+import { renderVisualizationArtifact } from '@/features/surfaces/VisualizationRenderer';
 
 type SurfaceTabId = 'reading' | 'books' | 'notebooks' | 'questions' | 'solve' | 'journal' | 'research' | 'visuals';
 
@@ -22,7 +24,7 @@ type SurfaceTabId = 'reading' | 'books' | 'notebooks' | 'questions' | 'solve' | 
 export class TutorSurfacesModal extends Modal {
   private activeTab: SurfaceTabId = 'reading';
   private outputText = '';
-  private sandboxHtml: string | null = null;
+  private lastVisualization: VisualizationArtifact | null = null;
   private selectedBookId: string | null = null;
   private selectedNotebookId: string | null = null;
   private pendingCoWriter: CoWriterProposal | null = null;
@@ -89,14 +91,8 @@ export class TutorSurfacesModal extends Modal {
     if (this.outputText) {
       contentEl.createEl('pre', { text: this.outputText });
     }
-    if (this.sandboxHtml) {
-      contentEl.createEl('iframe', {
-        cls: 'super-tutor-sandbox-iframe',
-        attr: {
-          sandbox: 'allow-scripts',
-          srcdoc: this.sandboxHtml,
-        },
-      });
+    if (this.lastVisualization && this.activeTab === 'visuals') {
+      renderVisualizationArtifact(contentEl, this.lastVisualization);
     }
   }
 
@@ -447,10 +443,27 @@ export class TutorSurfacesModal extends Modal {
     renderBtn.addEventListener('click', () => {
       const vid = visSelect.value as VisualizerId;
       void this.port.createVisualization(vid, `Preview (${vid})`, payloadArea.value).then(art => {
+        this.lastVisualization = art;
         this.outputText = art.validationPassed
           ? `Validated ${art.visualizerId} artifact (${art.id}).`
           : `Validation failed: ${art.validationError ?? 'invalid payload'}`;
-        this.sandboxHtml = art.validationPassed && art.visualizerId === 'html' ? art.payload : null;
+        this.render();
+      });
+    });
+
+    const healthRow = contentEl.createDiv();
+    const sidecarUrlInput = healthRow.createEl('input', {
+      attr: { type: 'text', placeholder: 'Media sidecar endpoint URL (optional)' },
+    });
+    const testBtn = healthRow.createEl('button', { text: 'Test sidecar health', attr: { type: 'button' } });
+    testBtn.addEventListener('click', () => {
+      const url = sidecarUrlInput.value.trim();
+      if (!url) return;
+      void this.port.testMediaSidecarHealth(url).then(res => {
+        this.outputText = res.ok
+          ? `Sidecar healthy (HTTP ${res.statusCode ?? 200}, ${res.latencyMs}ms).`
+          : `Sidecar unhealthy: ${res.error ?? 'connection failed'}.`;
+        new Notice(this.outputText);
         this.render();
       });
     });

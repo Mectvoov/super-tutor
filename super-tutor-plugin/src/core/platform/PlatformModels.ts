@@ -168,6 +168,16 @@ export interface ChannelStatusRecord {
   readonly authorizedByUser: boolean;
   readonly connected: boolean;
   readonly mode: 'unconfigured' | 'bridge_configured';
+  readonly healthStatus: 'unconfigured' | 'unknown' | 'healthy' | 'unhealthy';
+  readonly lastCheckedAt?: string;
+  readonly lastError?: string;
+}
+
+export interface SidecarHealthCheckResult {
+  readonly ok: boolean;
+  readonly statusCode?: number;
+  readonly latencyMs: number;
+  readonly error?: string;
 }
 
 export interface ChannelMessagePayload {

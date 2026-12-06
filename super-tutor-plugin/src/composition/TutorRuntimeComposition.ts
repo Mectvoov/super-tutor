@@ -730,6 +730,7 @@ export async function createTutorRuntimeComposition(options: {
     cancelResearch: (runId) => journalAndResearch.cancelResearch(runId),
     createVisualization: (visualizerId, title, payload) =>
       visualizerAndMedia.createVisualization({ visualizerId, title, payload }),
+    testMediaSidecarHealth: (endpointUrl) => visualizerAndMedia.testSidecarHealth(endpointUrl),
   };
 
   const platformManagement: TutorPlatformManagementPort = {
@@ -741,6 +742,8 @@ export async function createTutorRuntimeComposition(options: {
     getAnalyticsSnapshot: () => learningAnalytics.computeSnapshot(),
     getActiveProfile: () => partnersAndProfiles.getActiveProfile(),
     listChannels: () => partnersAndProfiles.listChannels(),
+    configureChannel: (config) => partnersAndProfiles.configureChannel(config),
+    probeChannelHealth: (channelId) => partnersAndProfiles.probeChannelHealth(channelId),
     listModules: () => platformOperations.listModules(),
     setModuleEnabled: (moduleId, enabled) => platformOperations.setModuleEnabled(moduleId, enabled),
     createBackupSnapshot: () => platformOperations.createBackupSnapshot([

@@ -107,6 +107,7 @@ export class Plugin {
   addRibbonIcon = vi.fn();
   addCommand = vi.fn();
   addSettingTab = vi.fn();
+  registerObsidianProtocolHandler = vi.fn();
   registerView = vi.fn();
   registerEvent = vi.fn();
   loadData = vi.fn().mockResolvedValue({});

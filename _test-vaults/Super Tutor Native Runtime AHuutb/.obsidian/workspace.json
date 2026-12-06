@@ -162,13 +162,39 @@
               "icon": "lucide-list",
               "title": "Outline"
             }
+          },
+          {
+            "id": "d16c405c480333d4",
+            "type": "leaf",
+            "state": {
+              "type": "super-tutor-view",
+              "state": {
+                "tabWorkspace": {
+                  "version": 1,
+                  "openTabs": [
+                    {
+                      "tabId": "tab-1796544934075-knsmq8s",
+                      "conversationId": null,
+                      "draftModel": "openai-codex/gpt-6.2-sol",
+                      "providerId": "codex"
+                    }
+                  ],
+                  "activeTabId": "tab-1796544934075-knsmq8s",
+                  "expandedTitleTabIds": [
+                    "tab-1796544934075-knsmq8s"
+                  ]
+                }
+              },
+              "icon": "super-tutor-book-star",
+              "title": "Super Tutor"
+            }
           }
-        ]
+        ],
+        "currentTab": 5
       }
     ],
     "direction": "horizontal",
-    "width": 300,
-    "collapsed": true
+    "width": 300
   },
   "left-ribbon": {
     "hiddenItems": {
@@ -182,6 +208,6 @@
       "bases:Create new base": false
     }
   },
-  "active": "fa5d03d6060530ed",
+  "active": "d16c405c480333d4",
   "lastOpenFiles": []
 }

@@ -8,6 +8,7 @@ import {
   TOOL_CLAUDIAN_LIST_DESTINATIONS,
   TOOL_CLAUDIAN_READ_MEMORY,
   TOOL_CLAUDIAN_READ_SOURCE,
+  TOOL_CLAUDIAN_SEARCH_KNOWLEDGE,
   TOOL_CLAUDIAN_SEND_MESSAGE,
   TOOL_CLAUDIAN_WRITE_MEMORY,
 } from '@/core/tools/toolNames';
@@ -69,6 +70,13 @@ export async function invokeSessionTool(
       }
       const value = await port.readSource(call.args, signal);
       return { isError: !value.found, text: JSON.stringify(value) };
+    }
+    if (call.tool === TOOL_CLAUDIAN_SEARCH_KNOWLEDGE) {
+      if (!port.searchKnowledge) {
+        return toolError('Knowledge search is not configured for this session.');
+      }
+      const value = await port.searchKnowledge(call.args, signal);
+      return { isError: false, text: JSON.stringify(value) };
     }
     const value = call.tool === TOOL_CLAUDIAN_LIST_DESTINATIONS ? await port.list(call.args, signal)
       : call.tool === TOOL_CLAUDIAN_SEND_MESSAGE ? await port.send(call.args, signal)

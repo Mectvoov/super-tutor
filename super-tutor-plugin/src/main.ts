@@ -474,15 +474,24 @@ export default class ClaudianPlugin extends Plugin {
     });
     if (this.tutorRuntime.vaultSource) {
       const vaultSrc = this.tutorRuntime.vaultSource;
+      const rag = this.tutorRuntime.ragService;
+      const syncVaultRag = (): void => { void rag.syncObsidianVault(vaultSrc); };
+      this.registerEvent(this.app.vault.on('create', (file) => {
+        if (file.path.endsWith('.md')) void vaultSrc.indexNote(file.path).then(syncVaultRag);
+      }));
       this.registerEvent(this.app.vault.on('modify', (file) => {
-        if (file.path.endsWith('.md')) void vaultSrc.indexNote(file.path);
+        if (file.path.endsWith('.md')) void vaultSrc.indexNote(file.path).then(syncVaultRag);
       }));
       this.registerEvent(this.app.vault.on('delete', (file) => {
-        if (file.path.endsWith('.md')) vaultSrc.onFileDeleted(file.path);
+        if (file.path.endsWith('.md')) {
+          vaultSrc.onFileDeleted(file.path);
+          rag.removeDocumentFromIndex('obsidian-vault', file.path);
+        }
       }));
       this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
         if (file.path.endsWith('.md') || oldPath.endsWith('.md')) {
-          void vaultSrc.onFileRenamed(oldPath, file.path);
+          rag.removeDocumentFromIndex('obsidian-vault', oldPath);
+          void vaultSrc.onFileRenamed(oldPath, file.path).then(syncVaultRag);
         }
       }));
     }

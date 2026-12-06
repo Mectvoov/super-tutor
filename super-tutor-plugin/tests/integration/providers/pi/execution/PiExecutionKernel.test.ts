@@ -193,6 +193,7 @@ describe('Pi session tools through the generated extension', () => {
       { name: 'claudian_read_memory', parameters: { type: 'object' } },
       { name: 'claudian_write_memory', parameters: { required: ['text'] } },
       { name: 'claudian_read_source', parameters: { required: ['sourceId'] } },
+      { name: 'claudian_search_knowledge', parameters: { required: ['query'] } },
     ] });
     const { drained } = await openRun();
     expect(await kernel.request('fixture_tool', { name: 'claudian_list_destinations', toolCallId: 'list', args: {} }))

@@ -239,7 +239,7 @@ function createDefaultModuleRegistry(): ModuleRegistry {
     name: 'Hybrid RAG & Source Grounding',
     description: 'All 9 DeepTutor RAG pipelines, 7 document parsers, and digest-verified source grounding',
     requires: ['obsidian-knowledge'],
-    tools: ['claudian_read_source'],
+    tools: ['claudian_read_source', 'claudian_search_knowledge'],
   });
   registry.register({
     id: 'learning-engine',
@@ -292,11 +292,6 @@ export async function createTutorRuntimeComposition(options: {
   const persisted = await stateStore.load();
   const memoryTraces = new MemoryTraceStore(options.storage.getAdapter());
   const learnerMemory = new LearnerMemoryStore(options.storage.getAdapter(), memoryTraces);
-  const memoryConsolidator = new MemoryConsolidator(
-    options.storage.getAdapter(),
-    memoryTraces,
-    learnerMemory,
-  );
   const vaultSource = options.vaultPort
     ? new ObsidianVaultSource(options.vaultPort, {
       configDir: options.vaultConfigDir,
@@ -355,6 +350,13 @@ export async function createTutorRuntimeComposition(options: {
     }
     return text.trim();
   });
+  const memoryConsolidator = new MemoryConsolidator(
+    options.storage.getAdapter(),
+    memoryTraces,
+    learnerMemory,
+    undefined,
+    tutorModelExecutor,
+  );
   const learningEngine = new LearningEngineCoordinator(
     options.storage.getAdapter(),
     learningPathStore,
@@ -598,7 +600,9 @@ export async function createTutorRuntimeComposition(options: {
   const knowledgeManagement: TutorKnowledgeManagementPort = {
     getVaultScope: () => vaultSource?.getScope() ?? { allowWrites: false },
     updateVaultScope: (scope) => {
-      vaultSource?.setScope({ ...scope, configDir: options.vaultConfigDir });
+      if (!vaultSource) return;
+      vaultSource.setScope({ ...scope, configDir: options.vaultConfigDir });
+      void ragService.syncObsidianVault(vaultSource);
     },
     syncVaultIndex: async () => {
       if (!vaultSource) return { indexed: 0, removed: 0, chunks: 0 };
@@ -729,6 +733,9 @@ export async function createTutorRuntimeComposition(options: {
         signal,
       }),
     readMemory: async (args) => {
+      if (!moduleRegistry.isModuleReady('memory-l1-l3')) {
+        return { content: '' };
+      }
       if (args.query) {
         const layers: ('L2' | 'L3')[] = args.layer === 'L2'
           ? ['L2']
@@ -764,7 +771,12 @@ export async function createTutorRuntimeComposition(options: {
       const content = await learnerMemory.readL3Concat();
       return { content };
     },
-    writeMemory: async (args) => learnerMemory.writePreference(args.text, { section: args.section }),
+    writeMemory: async (args) => {
+      if (!moduleRegistry.isModuleReady('memory-l1-l3')) {
+        return { status: 'rejected', message: 'Module "memory-l1-l3" is currently disabled.' };
+      }
+      return learnerMemory.writePreference(args.text, { section: args.section });
+    },
     readSource: async (conversationId, args) => {
       const id = args.sourceId.trim();
       if (id.startsWith('history:')) {
@@ -828,6 +840,27 @@ export async function createTutorRuntimeComposition(options: {
         };
       }
       return { found: false, sourceId: id, errorMessage: `Unsupported or unknown source "${id}".` };
+    },
+    searchKnowledge: async (args, signal) => {
+      if (!moduleRegistry.isModuleReady('hybrid-rag')) {
+        return { hits: [], warning: 'Module "hybrid-rag" is currently disabled.' };
+      }
+      const res = await ragService.query({
+        query: args.query,
+        pipeline: args.pipeline as Parameters<typeof ragService.query>[0]['pipeline'],
+        topK: args.topK ?? 6,
+        signal,
+      });
+      const hits = res.hits.map(hit => {
+        const ref = sourceGrounding.registerHit(hit);
+        return {
+          evidenceId: ref.evidenceId,
+          sourcePath: ref.sourcePath,
+          obsidianLinkText: ref.obsidianLinkText,
+          excerpt: ref.excerpt,
+        };
+      });
+      return { hits, ...(res.warning ? { warning: res.warning } : {}) };
     },
     recordChatTurnTrace: async (conversationId, promptSummary) => {
       await memoryTraces.appendTrace({

@@ -280,6 +280,7 @@ describe('Codex shared runtime', () => {
         'claudian_read_memory',
         'claudian_write_memory',
         'claudian_read_source',
+        'claudian_search_knowledge',
       ] : []);
     expect(specs.every((spec) => !('type' in spec))).toBe(true);
     expect(await sessionToolCall(process, 'thread-1')).toMatchObject({ result: { success: ported } });

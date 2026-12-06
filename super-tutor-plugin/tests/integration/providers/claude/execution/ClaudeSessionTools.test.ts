@@ -103,6 +103,7 @@ describe('Claude session tools', () => {
         'claudian_read_memory',
         'claudian_write_memory',
         'claudian_read_source',
+        'claudian_search_knowledge',
       ]);
       expect(tools.every(t => t._meta?.['anthropic/alwaysLoad'] === true)).toBe(true);
       expect(await client.callTool({ name: 'claudian_list_destinations', arguments: {} })).toMatchObject({ isError: true });

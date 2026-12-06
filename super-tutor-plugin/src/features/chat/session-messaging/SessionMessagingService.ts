@@ -110,6 +110,13 @@ export class SessionMessagingService {
           }
           return tutorRuntime.readSource(conversationId, args, current);
         }),
+        searchKnowledge: (args, signal) => invoke(signal, async current => {
+          const tutorRuntime = this.deps.getHost().tutorRuntime;
+          if (!tutorRuntime?.searchKnowledge) {
+            return { hits: [], warning: 'Knowledge search is not initialized.' };
+          }
+          return tutorRuntime.searchKnowledge(args, current);
+        }),
       },
       dispose: () => binding.abort(new Error('The caller session binding was released')),
     };

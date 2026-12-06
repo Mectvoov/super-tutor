@@ -42,9 +42,16 @@ interface CheckpointSnapshot {
 const AUTO_L3_SLOTS: readonly AutoConsolidatedL3Slot[] = ['recent', 'profile', 'scope'];
 const DEFAULT_MEMORY_ROOT = '.super-tutor/memory';
 
+export type MemorySynthesizer = (input: {
+  readonly systemPrompt: string;
+  readonly userPrompt: string;
+  readonly signal?: AbortSignal;
+}) => Promise<string>;
+
 /**
  * Manual L1->L2->L3 Memory Consolidation Engine with RunManager progress/cancellation,
- * atomic undo checkpoints, provenance graph projection, and import/export/delete controls.
+ * atomic undo checkpoints, provenance graph projection, optional AI L3 profile synthesis,
+ * and import/export/delete controls.
  *
  * Strictly preserves `L3/preferences.md` isolation across all automatic consolidation modes.
  */
@@ -59,6 +66,7 @@ export class MemoryConsolidator {
     private readonly traceStore: MemoryTraceStore,
     private readonly memoryStore: LearnerMemoryStore,
     root: string = DEFAULT_MEMORY_ROOT,
+    private readonly synthesizer?: MemorySynthesizer,
   ) {
     this.root = root.replace(/\/+$/, '');
   }
@@ -469,6 +477,39 @@ export class MemoryConsolidator {
           title: 'L3 scope',
           entries: deduped.entries,
         });
+      }
+      // AI-based L3 learner profile synthesis (never touches preferences.md)
+      if (this.synthesizer && recentEntries.length > 0) {
+        try {
+          const surfaceRefs = [...new Set(recentEntries.flatMap(e => e.refs))];
+          const rawProfile = await this.synthesizer({
+            systemPrompt: 'Synthesize 1-3 concise learner profile bullet statements from cross-surface activity. Output plain lines starting with "- ". Do not include preferences.',
+            userPrompt: recentEntries.map(e => `[${e.refs.join(',')}] ${e.text}`).join('\n'),
+            signal,
+          });
+          const profileLines = rawProfile
+            .split('\n')
+            .map(l => l.replace(/^[-*]\s*/, '').trim())
+            .filter(l => l.length >= 8)
+            .slice(0, 3);
+          if (profileLines.length > 0) {
+            const existingProfile = await this.memoryStore.readL3('profile');
+            const newProfileEntries: MemoryFactEntry[] = profileLines.map(text => ({
+              id: createMemoryAnchorId(),
+              section: 'Learner Profile',
+              text,
+              refs: surfaceRefs.length > 0 ? surfaceRefs : ['chat'],
+            }));
+            const dedupedProfile = this.deduplicateEntries([...existingProfile.entries, ...newProfileEntries]);
+            await this.memoryStore.writeL3Auto('profile', {
+              title: 'L3 profile',
+              entries: dedupedProfile.entries,
+            });
+            entriesAdded += newProfileEntries.length;
+          }
+        } catch {
+          // Fail-open so deterministic L2/L3 updates still complete
+        }
       }
     }
 

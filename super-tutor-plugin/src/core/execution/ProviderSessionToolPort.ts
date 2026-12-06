@@ -2,6 +2,7 @@ import {
   TOOL_CLAUDIAN_CONSULT_SUBAGENT,
   TOOL_CLAUDIAN_READ_MEMORY,
   TOOL_CLAUDIAN_READ_SOURCE,
+  TOOL_CLAUDIAN_SEARCH_KNOWLEDGE,
   TOOL_CLAUDIAN_WRITE_MEMORY,
 } from '@/core/tools/toolNames';
 
@@ -16,6 +17,8 @@ import type {
   SessionToolReadSessionResult,
   SessionToolReadSourceArgs,
   SessionToolReadSourceResult,
+  SessionToolSearchKnowledgeArgs,
+  SessionToolSearchKnowledgeResult,
   SessionToolSendMessageArgs,
   SessionToolSendMessageResult,
   SessionToolWriteMemoryArgs,
@@ -52,6 +55,10 @@ export interface ProviderSessionToolPort {
     args: SessionToolReadSourceArgs,
     signal: AbortSignal,
   ): Promise<SessionToolReadSourceResult>;
+  searchKnowledge?(
+    args: SessionToolSearchKnowledgeArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolSearchKnowledgeResult>;
 }
 
 const PASSIVE_AUTHORIZED_TUTOR_TOOLS: ReadonlySet<string> = new Set([
@@ -59,6 +66,7 @@ const PASSIVE_AUTHORIZED_TUTOR_TOOLS: ReadonlySet<string> = new Set([
   TOOL_CLAUDIAN_READ_MEMORY,
   TOOL_CLAUDIAN_WRITE_MEMORY,
   TOOL_CLAUDIAN_READ_SOURCE,
+  TOOL_CLAUDIAN_SEARCH_KNOWLEDGE,
 ]);
 
 /** Session tools are callable only under the default request policy, whatever the native approval mode. */

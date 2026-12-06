@@ -60,6 +60,8 @@ import type {
   SessionToolReadMemoryResult,
   SessionToolReadSourceArgs,
   SessionToolReadSourceResult,
+  SessionToolSearchKnowledgeArgs,
+  SessionToolSearchKnowledgeResult,
   SessionToolWriteMemoryArgs,
   SessionToolWriteMemoryResult,
 } from '@/core/session-tools/sessionToolSpecs';
@@ -398,6 +400,10 @@ export interface TutorRuntimeServices {
     args: SessionToolReadSourceArgs,
     signal: AbortSignal,
   ): Promise<SessionToolReadSourceResult>;
+  searchKnowledge?(
+    args: SessionToolSearchKnowledgeArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolSearchKnowledgeResult>;
   recordChatTurnTrace?(
     conversationId: string,
     promptSummary: string,

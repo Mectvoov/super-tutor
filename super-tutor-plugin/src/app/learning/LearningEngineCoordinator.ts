@@ -1,4 +1,5 @@
 import type { HybridRetrievalService } from '@/app/knowledge/HybridRetrievalService';
+import type { SourceGroundingService } from '@/app/knowledge/SourceGroundingService';
 import type { MemoryFileAdapter, MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
 import type { PracticeBankService } from '@/app/review/PracticeBankService';
 import {
@@ -12,6 +13,7 @@ import {
   type CurriculumDraft,
   isQualitativeKnowledgeType,
   type LearningGoal,
+  type LearningModule,
   type LearningTopic,
   listAllObjectives,
   type TopicSource,
@@ -73,6 +75,17 @@ export interface AnswerSubmissionResult {
   readonly isCorrect: boolean;
   readonly mastery: MasteryEvaluation | null;
   readonly nextDecision: NextObjectiveDecision;
+  readonly sourceVerificationStatus?: 'valid' | 'stale' | 'deleted' | 'unverifiable';
+}
+
+export interface InteractiveTutorStepResult {
+  readonly decision: NextObjectiveDecision;
+  readonly explanationText?: string;
+  readonly questionCard?: InteractiveQuestionCard;
+  /** True when presenting a question card actively ends the tutor turn (no post-card LLM output). */
+  readonly turnEnded: boolean;
+  readonly turnEndReason?: 'question_card_presented' | 'completed' | 'answered';
+  readonly answerResult?: AnswerSubmissionResult;
 }
 
 const DEFAULT_LEARNING_ROOT = '.super-tutor/learning';
@@ -86,6 +99,7 @@ export class LearningEngineCoordinator {
   private readonly topicRuntime = new Map<string, PersistedTopicRuntime>();
   private readonly flashcards = new Map<string, NoteFlashcardItem>();
   private readonly flashcardHistory: NoteFlashcardHistoryEntry[] = [];
+  private readonly inFlightSubmissions = new Map<string, Promise<AnswerSubmissionResult>>();
   private readonly adaptiveTutor: AdaptiveTutorService;
   private readonly semanticJudge: SemanticJudgeService;
 
@@ -94,10 +108,11 @@ export class LearningEngineCoordinator {
     readonly pathStore: LearningPathStore,
     readonly ledger: AssessmentLedger,
     readonly practiceBank: PracticeBankService,
-    executor: TutorModelExecutor,
+    private readonly executor: TutorModelExecutor,
     private readonly ragService?: HybridRetrievalService,
     private readonly traceStore?: MemoryTraceStore,
     root: string = DEFAULT_LEARNING_ROOT,
+    private readonly sourceGrounding?: SourceGroundingService,
   ) {
     this.root = root.replace(/\/+$/, '');
     this.adaptiveTutor = new AdaptiveTutorService(executor, ragService);
@@ -161,8 +176,161 @@ export class LearningEngineCoordinator {
   async createCurriculumDraft(input: {
     readonly goal: LearningGoal;
     readonly sources: readonly TopicSource[];
+    readonly useProviderGenerator?: boolean;
+    readonly signal?: AbortSignal;
   }): Promise<CurriculumDraft> {
-    return this.pathStore.createCurriculumDraft(input);
+    if (!input.useProviderGenerator) {
+      return this.pathStore.createCurriculumDraft(input);
+    }
+    return this.pathStore.createCurriculumDraft({
+      goal: input.goal,
+      sources: input.sources,
+      signal: input.signal,
+      generator: async ({ goal, sources, maxModules, signal }) => {
+        const prompt = [
+          `Design a structured curriculum JSON array of at most ${maxModules} modules for "${goal.title}".`,
+          `Goal description: ${goal.description}`,
+          sources.length > 0
+            ? `Sources:\n${sources.map(s => `[${s.id}] ${s.title}: ${s.content.slice(0, 600)}`).join('\n')}`
+            : '',
+          'Return ONLY a JSON array of LearningModule objects: [{"id","order","title","description","objectives":[{"id","title","description","knowledgeType":"MEMORY|CONCEPT|PROCEDURE|DESIGN","prerequisiteIds":[],"topicSourceIds":[],"requiredVisualTasks":[]}]}].',
+        ].filter(Boolean).join('\n\n');
+        const raw = await this.executor({
+          systemPrompt: 'You are a curriculum designer. Output strict JSON only.',
+          userPrompt: prompt,
+          signal,
+        });
+        const jsonMatch = /\[[\s\S]*\]/.exec(raw);
+        if (!jsonMatch) {
+          throw new Error('Provider curriculum generator did not return a JSON module array.');
+        }
+        return JSON.parse(jsonMatch[0]) as readonly LearningModule[];
+      },
+    });
+  }
+
+  /**
+   * Generates a source-grounded question via the configured AI provider, validates its verbatim
+   * quote against source text when provided, computes its SHA-256 contract fingerprint, and
+   * registers it as the active `pendingQuestion` (ending the turn immediately).
+   */
+  async generateAndPresentQuestionCard(input: {
+    readonly topicId: string;
+    readonly kpId: string;
+    readonly sourceText?: string;
+    readonly nowMs?: number;
+    readonly signal?: AbortSignal;
+  }): Promise<InteractiveQuestionCard> {
+    const topic = this.pathStore.getTopic(input.topicId);
+    if (!topic) throw new Error(`Learning topic "${input.topicId}" not found.`);
+    const objective = listAllObjectives(topic.modules).find(o => o.id === input.kpId);
+    if (!objective) throw new Error(`Objective "${input.kpId}" not found in topic "${input.topicId}".`);
+
+    const raw = await this.executor({
+      systemPrompt: 'Generate one assessment question as strict JSON: {"kind":"choice|short|open","prompt":"...","options":[{"label":"A","text":"..."}],"referenceAnswer":"...","sourceQuote":"..."}.',
+      userPrompt: [
+        `Objective: ${objective.title} (${objective.knowledgeType}) — ${objective.description}`,
+        input.sourceText ? `Source text (quote verbatim if citing):\n${input.sourceText.slice(0, 1200)}` : '',
+      ].filter(Boolean).join('\n\n'),
+      signal: input.signal,
+    });
+
+    const jsonMatch = /\{[\s\S]*\}/.exec(raw);
+    if (!jsonMatch) {
+      throw new Error('Provider question generator did not return valid JSON.');
+    }
+    const parsed = JSON.parse(jsonMatch[0]) as {
+      kind?: InteractiveQuestionCard['kind'];
+      prompt?: string;
+      options?: InteractiveQuestionCard['options'];
+      referenceAnswer?: string;
+      sourceQuote?: string;
+    };
+    if (!parsed.prompt?.trim() || !parsed.referenceAnswer?.trim()) {
+      throw new Error('Generated question is missing required prompt or referenceAnswer.');
+    }
+    if (input.sourceText && parsed.sourceQuote) {
+      const quoteValid = this.semanticJudge.validateQuestionSourceQuote(input.sourceText, parsed.sourceQuote);
+      if (!quoteValid) {
+        throw new Error('Generated question failed verbatim source-quote grounding check.');
+      }
+    }
+
+    return this.presentQuestionCard({
+      topicId: input.topicId,
+      kpId: input.kpId,
+      kind: parsed.kind ?? (isQualitativeKnowledgeType(objective.knowledgeType) ? 'open' : 'short'),
+      prompt: parsed.prompt.trim(),
+      options: parsed.options,
+      referenceAnswer: parsed.referenceAnswer.trim(),
+      sourceQuote: parsed.sourceQuote?.trim(),
+      nowMs: input.nowMs,
+    });
+  }
+
+  /**
+   * Complete interactive tutoring workflow step:
+   * - If a pending question exists and learnerMessage is provided, grades it first.
+   * - If policy selects `practice`/`assess`/`review` and no card is pending, presents a validated
+   *   question card and **immediately ends the turn** (`turnEnded: true`, no post-card LLM output).
+   * - Otherwise executes adaptive teaching/probing turn.
+   */
+  async runInteractiveTutorStep(input: {
+    readonly topicId: string;
+    readonly learnerMessage?: string;
+    readonly sourceText?: string;
+    readonly nowMs?: number;
+    readonly signal?: AbortSignal;
+  }): Promise<InteractiveTutorStepResult> {
+    const nowMs = input.nowMs ?? Date.now();
+    const pending = this.getPendingCard(input.topicId);
+    if (pending && input.learnerMessage?.trim()) {
+      const answerResult = await this.submitQuestionAnswer({
+        topicId: input.topicId,
+        interactionId: pending.interactionId,
+        userAnswer: input.learnerMessage,
+        nowMs,
+        signal: input.signal,
+      });
+      return {
+        decision: answerResult.nextDecision,
+        turnEnded: true,
+        turnEndReason: 'answered',
+        answerResult,
+      };
+    }
+
+    const decision = this.getNextObjective(input.topicId, nowMs);
+    if (decision.action === 'complete') {
+      return { decision, turnEnded: true, turnEndReason: 'completed' };
+    }
+
+    if (
+      decision.objective
+      && (decision.action === 'practice' || decision.action === 'assess' || decision.action === 'review')
+    ) {
+      // Forced turn end: present question card and return immediately without extra tutor prose
+      const questionCard = await this.generateAndPresentQuestionCard({
+        topicId: input.topicId,
+        kpId: decision.objective.id,
+        sourceText: input.sourceText,
+        nowMs,
+        signal: input.signal,
+      });
+      return {
+        decision,
+        questionCard,
+        turnEnded: true,
+        turnEndReason: 'question_card_presented',
+      };
+    }
+
+    const turn = await this.runAdaptiveTurn(input.topicId, input.learnerMessage, nowMs, input.signal);
+    return {
+      decision: turn.decision,
+      explanationText: turn.responseText,
+      turnEnded: false,
+    };
   }
 
   async commitCurriculumDraft(draftId: string, expectedDigest?: string): Promise<LearningTopic> {
@@ -326,6 +494,29 @@ export class LearningEngineCoordinator {
     readonly interactionId: string;
     readonly userAnswer: string;
     readonly hintsUsed?: number;
+    readonly sourceEvidenceId?: string;
+    readonly nowMs?: number;
+    readonly signal?: AbortSignal;
+  }): Promise<AnswerSubmissionResult> {
+    const dedupKey = `${input.topicId}:${input.interactionId}`;
+    const existingFlight = this.inFlightSubmissions.get(dedupKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
+
+    const task = this.executeSubmitQuestionAnswer(input).finally(() => {
+      this.inFlightSubmissions.delete(dedupKey);
+    });
+    this.inFlightSubmissions.set(dedupKey, task);
+    return task;
+  }
+
+  private async executeSubmitQuestionAnswer(input: {
+    readonly topicId: string;
+    readonly interactionId: string;
+    readonly userAnswer: string;
+    readonly hintsUsed?: number;
+    readonly sourceEvidenceId?: string;
     readonly nowMs?: number;
     readonly signal?: AbortSignal;
   }): Promise<AnswerSubmissionResult> {
@@ -335,6 +526,20 @@ export class LearningEngineCoordinator {
     const card = rt.pendingCard;
     if (!card || card.interactionId !== input.interactionId) {
       throw new Error(`No active pending question card matching "${input.interactionId}".`);
+    }
+
+    // Verify question contract integrity (SHA-256) against post-registration tampering
+    const expectedFingerprint = await computeContentDigestHex(
+      JSON.stringify({ kpId: card.kpId, prompt: card.prompt, referenceAnswer: card.referenceAnswer }),
+    );
+    if (card.contractFingerprint !== expectedFingerprint) {
+      throw new Error(`Question contract fingerprint mismatch for "${card.interactionId}".`);
+    }
+
+    let sourceVerificationStatus: AnswerSubmissionResult['sourceVerificationStatus'];
+    if (input.sourceEvidenceId && this.sourceGrounding) {
+      const ver = await this.sourceGrounding.verifyEvidence(input.sourceEvidenceId);
+      sourceVerificationStatus = ver.status;
     }
 
     const nowMs = input.nowMs ?? Date.now();
@@ -431,6 +636,7 @@ export class LearningEngineCoordinator {
       isCorrect,
       mastery,
       nextDecision: this.getNextObjective(input.topicId, nowMs),
+      ...(sourceVerificationStatus ? { sourceVerificationStatus } : {}),
     };
   }
 

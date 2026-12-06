@@ -331,6 +331,8 @@ export async function createTutorRuntimeComposition(options: {
     tutorModelExecutor,
     ragService,
     memoryTraces,
+    undefined,
+    sourceGrounding,
   );
   await learningEngine.load();
 

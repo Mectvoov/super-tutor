@@ -1,0 +1,158 @@
+export interface BoardNode {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly text: string;
+  readonly shape?: 'note' | 'circle';
+}
+export interface BoardLink { readonly from: string; readonly to: string }
+export interface BoardPoint { readonly x: number; readonly y: number }
+export interface BoardDrawing {
+  readonly nodes: readonly BoardNode[];
+  readonly links: readonly BoardLink[];
+  readonly strokes: readonly (readonly BoardPoint[])[];
+}
+type SurfaceBase = { readonly version: 1; readonly id: string; readonly title?: string };
+export type SurfaceDescription = SurfaceBase & (
+  | { readonly kind: 'descent'; readonly learningRate?: number; readonly start?: number }
+  | { readonly kind: 'quiz'; readonly topicId?: string; readonly hints?: readonly string[] }
+  | { readonly kind: 'whiteboard'; readonly nodes?: readonly BoardNode[]; readonly links?: readonly BoardLink[] }
+  | { readonly kind: 'mermaid'; readonly diagram: string }
+);
+
+export type SurfaceState =
+  | { readonly kind: 'descent'; readonly rate: number }
+  | { readonly kind: 'quiz'; readonly feedback?: string }
+  | { readonly kind: 'whiteboard'; readonly drawing: BoardDrawing; readonly undo: readonly BoardDrawing[]; readonly redo: readonly BoardDrawing[] }
+  | { readonly kind: 'mermaid' };
+
+export type SurfaceAction =
+  | { readonly type: 'descent-rate'; readonly rate: number }
+  | { readonly type: 'quiz-feedback'; readonly feedback: string }
+  | { readonly type: 'board-edit'; readonly drawing: BoardDrawing }
+  | { readonly type: 'board-undo' }
+  | { readonly type: 'board-redo' };
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const own = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const num = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+const limited = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
+const key = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
+const allowed = (value: Record<string, unknown>, properties: readonly string[]) => Object.keys(value).every(prop => properties.includes(prop));
+const point = (value: unknown): value is BoardPoint => own(value) && num(value.x, 0, 600) && num(value.y, 0, 340);
+
+function boardNode(value: unknown): value is BoardNode {
+  return own(value) && allowed(value, ['id', 'x', 'y', 'text', 'shape']) && point(value)
+    && key(value.id) && limited(value.text, 100) && (value.shape === undefined || value.shape === 'note' || value.shape === 'circle');
+}
+
+function boardLink(value: unknown, ids: ReadonlySet<string>): value is BoardLink {
+  return own(value) && allowed(value, ['from', 'to']) && key(value.from) && key(value.to)
+    && value.from !== value.to && ids.has(value.from) && ids.has(value.to);
+}
+
+function drawing(value: unknown): value is BoardDrawing {
+  if (!own(value) || !Array.isArray(value.nodes) || !Array.isArray(value.links) || !Array.isArray(value.strokes)) return false;
+  if (value.nodes.length > 48 || !value.nodes.every(boardNode)) return false;
+  const ids = new Set(value.nodes.map(node => node.id));
+  return ids.size === value.nodes.length && value.links.length <= 96
+    && value.links.every(link => boardLink(link, ids))
+    && value.strokes.length <= 48 && value.strokes.every(stroke =>
+      Array.isArray(stroke) && stroke.length <= 280 && stroke.every(point));
+}
+
+export function decodeSurfaceValue(value: unknown): SurfaceDescription | null {
+  if (!own(value) || value.version !== 1 || !key(value.id) || (value.title !== undefined && !limited(value.title, 120))) return null;
+  const base = ['version', 'id', 'kind', 'title'];
+  switch (value.kind) {
+    case 'descent':
+      if (!allowed(value, [...base, 'learningRate', 'start'])
+        || (value.learningRate !== undefined && !num(value.learningRate, 0.01, 0.99))
+        || (value.start !== undefined && !num(value.start, -10, 10))) return null;
+      break;
+    case 'quiz':
+      if (!allowed(value, [...base, 'topicId', 'hints'])
+        || (value.topicId !== undefined && !key(value.topicId))
+        || (value.hints !== undefined && (!Array.isArray(value.hints) || value.hints.length > 4 || !value.hints.every(hint => limited(hint, 300))))) return null;
+      break;
+    case 'whiteboard':
+      if (!allowed(value, [...base, 'nodes', 'links'])
+        || !drawing({ nodes: value.nodes ?? [], links: value.links ?? [], strokes: [] })) return null;
+      break;
+    case 'mermaid':
+      if (!allowed(value, [...base, 'diagram']) || !limited(value.diagram, 8000)
+        || /[`]|%%\{|^---|<|https?:|\bclick\b/im.test(value.diagram)) return null;
+      break;
+    default:
+      return null;
+  }
+  return value as SurfaceDescription;
+}
+
+export function decodeSurface(text: string): SurfaceDescription | null {
+  if (text.length > 24_000) return null;
+  try {
+    return decodeSurfaceValue(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
+export function initialSurfaceState(surface: SurfaceDescription): SurfaceState {
+  if (surface.kind === 'descent') return { kind: 'descent', rate: surface.learningRate ?? 0.2 };
+  if (surface.kind === 'whiteboard') {
+    return { kind: 'whiteboard', drawing: { nodes: surface.nodes ?? [], links: surface.links ?? [], strokes: [] }, undo: [], redo: [] };
+  }
+  return { kind: surface.kind };
+}
+
+export function restoreSurfaceState(surface: SurfaceDescription, persisted: unknown): SurfaceState {
+  const fallback = initialSurfaceState(surface);
+  if (!own(persisted) || persisted.kind !== surface.kind) return fallback;
+  if (persisted.kind === 'descent' && num(persisted.rate, 0.01, 0.99)) return { kind: 'descent', rate: persisted.rate };
+  if (persisted.kind === 'quiz' && limited(persisted.feedback, 4000)) return { kind: 'quiz', feedback: persisted.feedback };
+  if (persisted.kind === 'whiteboard' && drawing(persisted.drawing)) {
+    return { kind: 'whiteboard', drawing: persisted.drawing, undo: [], redo: [] };
+  }
+  return fallback;
+}
+
+export function reduceSurfaceState(state: SurfaceState, action: SurfaceAction): SurfaceState {
+  if (state.kind === 'descent' && action.type === 'descent-rate' && num(action.rate, 0.01, 0.99)) return { ...state, rate: action.rate };
+  if (state.kind === 'quiz' && action.type === 'quiz-feedback' && limited(action.feedback, 4000)) return { ...state, feedback: action.feedback };
+  if (state.kind !== 'whiteboard') return state;
+  if (action.type === 'board-edit' && drawing(action.drawing)) {
+    return { ...state, drawing: action.drawing, undo: [...state.undo.slice(-19), state.drawing], redo: [] };
+  }
+  if (action.type === 'board-undo' && state.undo.length) {
+    return { ...state, drawing: state.undo[state.undo.length - 1], undo: state.undo.slice(0, -1), redo: [...state.redo, state.drawing] };
+  }
+  if (action.type === 'board-redo' && state.redo.length) {
+    return { ...state, drawing: state.redo[state.redo.length - 1], redo: state.redo.slice(0, -1), undo: [...state.undo, state.drawing] };
+  }
+  return state;
+}
+
+/** Loss values for f(x)=x², including the initial point. */
+export function descentPoints(rate: number, start: number, steps = 16): number[] {
+  let x = start;
+  const values = [x * x];
+  for (let step = 0; step < steps; step++) {
+    x -= rate * 2 * x;
+    values.push(x * x);
+  }
+  return values;
+}
+
+export const SURFACE_FENCE = 'super-tutor-surface';
+
+export const SURFACE_PROMPT = [
+  'For interactive learning in Super Tutor, optionally emit a closed super-tutor-surface Markdown fence containing one JSON object.',
+  'Use version:1, a unique id of letters/numbers/underscore/hyphen, optional title, and one supported kind.',
+  'descent: optional learningRate between 0.01 and 0.99 and start between -10 and 10. It visualizes gradient descent on x².',
+  'quiz: optional topicId of an existing learning topic. The host generates and assesses questions through the learning engine. Do not put an answer into the component.',
+  'whiteboard: optional nodes [{id,x,y,text,shape}] in a 600×340 space and links [{from,to}] between node ids.',
+  'mermaid: diagram string containing plain Mermaid syntax without links, HTML or directives.',
+  'Never use code execution or HTML in these descriptions. Learner actions appear as an explicitly sent follow-up.',
+].join('\n');

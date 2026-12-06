@@ -23,6 +23,7 @@ import {
   type TutorRuntimeComposition,
 } from './composition/TutorRuntimeComposition';
 import { ProviderExecutionLifecycleRegistry } from './core/execution';
+import { SURFACE_FENCE } from './core/interactive/SurfaceProtocol';
 import { StartupProfiler } from './core/performance/StartupProfiler';
 import { terminateAppProcesses } from './core/process/appLifetimeProcesses';
 import { resolveLoginShellPath } from './core/process/loginShellPath';
@@ -55,6 +56,7 @@ import { VaultContentEvents } from './features/chat/workspace/VaultContentEvents
 import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
+import { InteractiveSurfaceRuntime, InteractiveSurfaceView, SURFACE_VIEW } from './features/interactive/InteractiveSurfaceRuntime';
 import { TutorKnowledgeModal } from './features/knowledge/TutorKnowledgeModal';
 import { TutorLearningModal } from './features/learning/TutorLearningModal';
 import { TutorMemoryModal } from './features/memory/TutorMemoryModal';
@@ -151,6 +153,31 @@ export default class ClaudianPlugin extends Plugin {
       // Provider workspace services are initialized lazily on first use.
 
       addIcon(SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG);
+      const surfaceFolder = '.super-tutor/interactive-surfaces';
+      const interactive = new InteractiveSurfaceRuntime(this.app, {
+        activeSession: () => this.api.getActiveSessionId(),
+        activeProfile: () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default',
+        learning: () => this.tutorRuntime.services.learningManagement,
+        read: async key => {
+          const adapter = this.storage.getAdapter();
+          const path = `${surfaceFolder}/${key}.json`;
+          return await adapter.verifyManagedPath(path, { expectedType: 'file', allowMissing: true })
+            ? JSON.parse(await adapter.readManagedFile(path)) as unknown : undefined;
+        },
+        write: async (key, state) => {
+          const adapter = this.storage.getAdapter();
+          await adapter.ensureManagedFolder(surfaceFolder);
+          await adapter.writeManagedFile(`${surfaceFolder}/${key}.json`, JSON.stringify(state));
+        },
+        send: async (session, text) => {
+          const result = await this.sessionMessaging.sendAsUser(session, { text });
+          if (result !== 'started' && result !== 'queued' && result !== 'steered') {
+            throw new Error(`The chat did not confirm delivery (${result}).`);
+          }
+        },
+      });
+      this.registerView(SURFACE_VIEW, leaf => new InteractiveSurfaceView(leaf, interactive));
+      this.registerMarkdownCodeBlockProcessor(SURFACE_FENCE, (text, el, context) => context.addChild(interactive.createInline(el, text)));
       this.registerView(
         VIEW_TYPE_CLAUDIAN,
         (leaf) => new ClaudianView(leaf, this.chatHost)

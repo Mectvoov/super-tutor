@@ -1,0 +1,44 @@
+.super-tutor-interactive-surface {
+  margin-block: var(--size-4-3);
+  padding: var(--size-4-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+.super-tutor-surface-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-block: var(--size-4-2);
+}
+.super-tutor-surface-chart {
+  position: relative;
+  height: 14em;
+}
+.super-tutor-surface-canvas {
+  width: 100%;
+  display: block;
+  touch-action: none;
+  background: var(--background-secondary);
+  border-radius: var(--radius-m);
+}
+.super-tutor-surface-canvas rect,
+.super-tutor-surface-canvas circle {
+  fill: var(--interactive-accent);
+}
+.super-tutor-surface-canvas text {
+  fill: var(--text-on-accent);
+  font-size: 12px;
+  pointer-events: none;
+}
+.super-tutor-surface-board-link,
+.super-tutor-surface-board-stroke {
+  fill: none;
+  stroke: var(--text-accent);
+  stroke-width: 2;
+}
+.super-tutor-surface-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin: var(--size-4-1);
+}

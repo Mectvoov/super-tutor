@@ -227,7 +227,7 @@ export class LearningEngineCoordinator {
     if (!objective) throw new Error(`Objective "${input.kpId}" not found in topic "${input.topicId}".`);
 
     const raw = await this.executor({
-      systemPrompt: 'Generate one assessment question as strict JSON: {"kind":"choice|short|open","prompt":"...","options":[{"label":"A","text":"..."}],"referenceAnswer":"...","sourceQuote":"..."}.',
+      systemPrompt: 'Generate one assessment question as strict JSON: {"kind":"choice|short|open","answerMode":"multiple|blank (omit otherwise)","prompt":"...","options":[{"label":"A","text":"..."}],"referenceAnswer":"...","sourceQuote":"..."}. For multiple-choice with multiple correct options, set kind=choice and answerMode=multiple and return comma-separated labels. For fill-in-the-blank, set kind=short and answerMode=blank.',
       userPrompt: [
         `Objective: ${objective.title} (${objective.knowledgeType}) — ${objective.description}`,
         input.sourceText ? `Source text (quote verbatim if citing):\n${input.sourceText.slice(0, 1200)}` : '',
@@ -241,6 +241,7 @@ export class LearningEngineCoordinator {
     }
     const parsed = JSON.parse(jsonMatch[0]) as {
       kind?: InteractiveQuestionCard['kind'];
+      answerMode?: InteractiveQuestionCard['answerMode'];
       prompt?: string;
       options?: InteractiveQuestionCard['options'];
       referenceAnswer?: string;
@@ -260,6 +261,8 @@ export class LearningEngineCoordinator {
       topicId: input.topicId,
       kpId: input.kpId,
       kind: parsed.kind ?? (isQualitativeKnowledgeType(objective.knowledgeType) ? 'open' : 'short'),
+      answerMode: parsed.kind === 'choice' && parsed.answerMode === 'multiple' ? 'multiple'
+        : parsed.kind === 'short' && parsed.answerMode === 'blank' ? 'blank' : undefined,
       prompt: parsed.prompt.trim(),
       options: parsed.options,
       referenceAnswer: parsed.referenceAnswer.trim(),
@@ -445,6 +448,7 @@ export class LearningEngineCoordinator {
     readonly topicId: string;
     readonly kpId: string;
     readonly kind: InteractiveQuestionCard['kind'];
+    readonly answerMode?: InteractiveQuestionCard['answerMode'];
     readonly prompt: string;
     readonly options?: InteractiveQuestionCard['options'];
     readonly referenceAnswer: string;
@@ -460,6 +464,7 @@ export class LearningEngineCoordinator {
       topicId: input.topicId,
       kpId: input.kpId,
       kind: input.kind,
+      ...(input.answerMode ? { answerMode: input.answerMode } : {}),
       prompt: input.prompt,
       ...(input.options ? { options: input.options } : {}),
       referenceAnswer: input.referenceAnswer,

@@ -12,6 +12,7 @@ export interface InteractiveQuestionCard {
   readonly topicId: string;
   readonly kpId: string;
   readonly kind: QuestionKind;
+  readonly answerMode?: 'multiple' | 'blank';
   readonly prompt: string;
   readonly options?: readonly { readonly label: string; readonly text: string }[];
   readonly referenceAnswer: string;
@@ -255,7 +256,7 @@ export function classifyErrorCategory(
  * Pre-LLM deterministic grading for `choice`, `short`, and `open` questions.
  */
 export function gradeDeterministically(
-  card: Pick<InteractiveQuestionCard, 'kind' | 'referenceAnswer' | 'options'>,
+  card: Pick<InteractiveQuestionCard, 'kind' | 'referenceAnswer' | 'options' | 'answerMode'>,
   userAnswer: string,
 ): DeterministicGradeOutcome {
   const userClean = userAnswer.trim();
@@ -284,8 +285,12 @@ export function gradeDeterministically(
     const refOption = card.options?.find(
       opt => opt.label.toLowerCase() === rLower || opt.text.toLowerCase() === rLower,
     );
-    const isCorrect = uLower === rLower
-      || (matchedOption !== undefined && refOption !== undefined && matchedOption.label === refOption.label);
+    const selected = new Set(uLower.split(',').map(label => label.trim()).filter(Boolean));
+    const expected = new Set(rLower.split(',').map(label => label.trim()).filter(Boolean));
+    const isCorrect = card.answerMode === 'multiple'
+      ? Boolean(card.options && expected.size > 1 && expected.size === selected.size
+        && [...expected].every(label => selected.has(label) && card.options?.some(option => option.label.toLowerCase() === label)))
+      : uLower === rLower || (matchedOption !== undefined && refOption !== undefined && matchedOption.label === refOption.label);
     return {
       settled: true,
       result: isCorrect ? 'correct' : 'incorrect',

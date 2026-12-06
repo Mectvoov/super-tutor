@@ -148,6 +148,7 @@ export class MessageRenderer {
     branchActions?: MessageActionCallbacks['branches'],
     /** Opens a session from a transcript link; omitted where the presentation cannot navigate. */
     openConversation?: (conversationId: string) => Promise<void>,
+    private readonly getConversationId?: () => string | null,
   ) {
     this.app = plugin.app;
     this.#component = component;
@@ -592,6 +593,7 @@ export class MessageRenderer {
       cls: `super-tutor-message super-tutor-message-${msg.role}`,
       attr: {
         'data-message-id': msg.id,
+        'data-super-tutor-session': this.getConversationId?.() ?? '',
         'data-role': msg.role,
       },
     });

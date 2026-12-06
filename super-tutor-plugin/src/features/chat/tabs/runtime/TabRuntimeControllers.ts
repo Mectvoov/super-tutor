@@ -50,7 +50,8 @@ export function buildTabRuntimeControllers(
     () => getSessionCapabilities(core, plugin),
     { navigate: (id, branchId) => conversationController.navigateBranch(id, branchId),
       isBusy: () => !core.session.canNavigateConversation },
-    async id => { if (isRuntimeLive(runtimeRef.requirePublished())) await openConversation(id); });
+    async id => { if (isRuntimeLive(runtimeRef.requirePublished())) await openConversation(id); },
+    () => core.session.runtime.conversationId);
   options.registerCleanup('tab message renderer', () => renderer.dispose());
   const sessionRuntime = core.session.runtime;
   const fullHeight = new FullHeightLease();

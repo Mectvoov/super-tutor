@@ -1,6 +1,7 @@
 import type { App, Component } from 'obsidian';
 import { MarkdownRenderer } from 'obsidian';
 
+import { SURFACE_FENCE } from '@/core/interactive/SurfaceProtocol';
 import {
   getPluginFenceLanguageSet,
   prepareDisplayOnlyCodeFences,
@@ -306,6 +307,7 @@ export class MarkdownContentRenderer {
     const deferredMath = renderMarkdown !== normalizedMarkdown || visibleMarkdown !== safeMarkdown;
     // Plugin-rendered fences stay inert until the message is final, like Mermaid.
     const pluginLanguages = getPluginFenceLanguageSet(this.getPluginFenceLanguages());
+    pluginLanguages.add(SURFACE_FENCE);
     const displayOnlyCodeFences = prepareDisplayOnlyCodeFences(
       visibleMarkdown,
       options?.deferDiagrams ? undefined : pluginLanguages,

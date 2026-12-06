@@ -44,6 +44,52 @@ export default class SmokeProbe extends Plugin {
       },
       // A streamed reply, rendered block by block into detached elements and finished, must end as
       // the whole attached render of the same text does.
+      interactiveSurfaces: async () => {
+        const root = window.document.body.createDiv({
+          cls: 'super-tutor-message-assistant',
+          attr: { 'data-message-id': 'interactive-smoke' },
+        });
+        const component = new Component();
+        component.load();
+        const renderer = new MarkdownContentRenderer(this.app, component, root, () => '', () => []);
+        const fence = content => '\x60\x60\x60super-tutor-surface\n' + JSON.stringify(content) + '\n\x60\x60\x60';
+        const render = target => renderer.render(target, [
+          fence({ version: 1, id: 'descent-smoke', kind: 'descent', start: 4 }),
+          fence({ version: 1, id: 'board-smoke', kind: 'whiteboard', nodes: [{ id: 'start', x: 50, y: 50, text: 'Start' }] }),
+        ].join('\n\n'));
+        const wait = async predicate => {
+          for (let frame = 0; frame < 45; frame++) {
+            if (predicate()) return true;
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+          return false;
+        };
+        const click = text => [...root.querySelectorAll('button')].find(button => button.textContent === text)?.click();
+        const first = root.createDiv();
+        try {
+          await render(first);
+          const ready = await wait(() => first.querySelector('canvas') && first.querySelector('.super-tutor-surface-canvas'));
+          const slider = first.querySelector('input[type=range]');
+          if (!ready || !slider) return { rendered: false, controls: false, board: false, persisted: false };
+          const before = first.innerText;
+          slider.value = '0.30';
+          slider.dispatchEvent(new window.Event('input'));
+          slider.dispatchEvent(new window.Event('change'));
+          const controls = first.innerText !== before && first.innerText.includes('0.30');
+          click('Add note');
+          const added = first.querySelectorAll('.super-tutor-surface-canvas g').length === 2;
+          click('Undo');
+          const undone = first.querySelectorAll('.super-tutor-surface-canvas g').length === 1;
+          const second = root.createDiv();
+          await render(second);
+          const persisted = await wait(() => second.querySelector('input[type=range]')?.value === '0.3');
+          return { rendered: true, controls, board: added && undone, persisted };
+        } finally {
+          renderer.dispose();
+          component.unload();
+          root.remove();
+        }
+      },
       streamingParity: async () => {
         const name = 'smoke-embed.png';
         if (!this.app.vault.getAbstractFileByPath(name)) {

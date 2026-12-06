@@ -267,6 +267,11 @@ export async function checkHost(cdp, { vault, artifactDir, signal, check, coexis
     assert.deepEqual(mismatches, [], 'A finished streamed reply must match its whole render');
     return result;
   });
+  await check('interactive-chat-surfaces', async () => {
+    const result = await evaluate('__claudianSmokeProbe.interactiveSurfaces()');
+    assert.deepEqual(result, { rendered: true, controls: true, board: true, persisted: true });
+    return result;
+  });
   await check('view-close-reopen', async () => {
     await evaluate(`window.__claudianSmokeOldView=app.workspace.getLeavesOfType('super-tutor-view')[0].view;app.workspace.getLeavesOfType('super-tutor-view')[0].detach();`);
     await until(() => evaluate('app.workspace.getLeavesOfType("super-tutor-view").length === 0'), 'Super Tutor view closes', signal);

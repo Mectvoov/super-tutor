@@ -1,4 +1,5 @@
 import type { ProviderExecutionConfiguration, ProviderSystemInstructions, ProviderToolPolicy } from '@/core/execution';
+import { SURFACE_PROMPT } from '@/core/interactive/SurfaceProtocol';
 import { buildSystemPrompt } from '@/core/prompt/mainAgent';
 import type { ClaudianSettings } from '@/core/types';
 import type { FeatureHost } from '@/features/FeatureHost';
@@ -24,7 +25,7 @@ export function resolveChatSystemInstructions(
       mediaFolder: settings.mediaFolder,
       userName: settings.userName,
       vaultPath: workingDirectory,
-      sessionInstructions,
+      sessionInstructions: [sessionInstructions, SURFACE_PROMPT].filter(Boolean).join('\n\n'),
     }),
   };
 }

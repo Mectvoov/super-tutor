@@ -1,0 +1,633 @@
+/* AskUserQuestion - inline widget rendered in chat panel */
+
+.super-tutor-ask-question-inline {
+  --super-tutor-ask-accent: var(--interactive-accent);
+  /* Inherited by question and permission controls; Obsidian then skips their aria-label hover tooltips. */
+  --no-tooltip: true;
+
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-interface);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  line-height: 1.45;
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  outline: none;
+}
+
+/* The prompt takes focus with no option active (approvals); keyboard users still need to see it. */
+.super-tutor-ask-question-inline:focus-visible {
+  outline-width: 2px;
+  outline-style: solid;
+  outline-color: var(--super-tutor-ask-accent);
+  outline-offset: 2px;
+}
+
+/* The flex display above would otherwise defeat the widget's hidden attribute. */
+.super-tutor-ask-question-inline[hidden] {
+  display: none;
+}
+
+.super-tutor-ask-inline-title {
+  padding: 10px 12px 0;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  color: var(--text-faint);
+}
+
+:is(button.super-tutor-ask-tab, button.super-tutor-ask-item, button.super-tutor-ask-review-pair),
+:is(button.super-tutor-ask-tab, button.super-tutor-ask-item, button.super-tutor-ask-review-pair):is(:hover, :focus, :active, :disabled) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1.45;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 0;
+  text-align: start;
+}
+
+:is(button.super-tutor-ask-tab, button.super-tutor-ask-item, button.super-tutor-ask-review-pair):focus-visible {
+  outline: 1px solid var(--super-tutor-ask-accent);
+  outline-offset: 1px;
+}
+
+button.super-tutor-ask-review-pair .super-tutor-ask-review-body > span {
+  display: block;
+}
+
+/* ── Tabs ────────────────────────────────────── */
+
+.super-tutor-ask-tab-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px 0;
+}
+
+button.super-tutor-ask-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--text-muted);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+button.super-tutor-ask-tab:hover {
+  color: var(--text-normal);
+}
+
+button.super-tutor-ask-tab.is-active,
+button.super-tutor-ask-tab.is-active:is(:hover, :focus, :active) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+button.super-tutor-ask-tab--submit.is-ready {
+  color: var(--super-tutor-ask-accent);
+}
+
+.super-tutor-ask-tab-step {
+  font-size: calc(10 * var(--super-tutor-font-px));
+  color: var(--color-green);
+}
+
+.super-tutor-ask-tab-step:empty {
+  display: none;
+}
+
+.super-tutor-ask-tab-label {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Content area ────────────────────────────── */
+
+.super-tutor-ask-content {
+  padding: 10px 12px;
+}
+
+.super-tutor-ask-question-text,
+.super-tutor-ask-review-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+/* ── Options ─────────────────────────────────── */
+
+.super-tutor-ask-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -8px 8px;
+}
+
+.super-tutor-ask-list:last-child {
+  margin-bottom: 0;
+}
+
+.super-tutor-ask-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  line-height: calc(20 * var(--super-tutor-font-px));
+  white-space: normal;
+  cursor: pointer;
+  color: var(--text-normal);
+}
+
+.super-tutor-ask-item:hover,
+.super-tutor-ask-item.is-focused,
+button.super-tutor-ask-item:is(:hover, .is-focused) {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-ask-item.is-disabled {
+  cursor: default;
+}
+
+.super-tutor-ask-item.is-disabled .super-tutor-ask-item-label {
+  color: var(--text-faint);
+}
+
+.super-tutor-ask-item-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.super-tutor-ask-label-row {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+}
+
+.super-tutor-ask-item-label {
+  overflow-wrap: anywhere;
+}
+
+.super-tutor-ask-item.is-selected .super-tutor-ask-item-label {
+  color: var(--super-tutor-ask-accent);
+}
+
+.super-tutor-ask-item-desc {
+  color: var(--text-muted);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  overflow-wrap: anywhere;
+}
+
+/* ── Leading indicators ──────────────────────── */
+
+.super-tutor-ask-radio,
+.super-tutor-ask-check {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--text-faint);
+}
+
+/* Single-select: radio. */
+.super-tutor-ask-radio {
+  border-radius: 50%;
+  transition: border-color 0.15s ease;
+}
+
+.super-tutor-ask-radio.is-checked {
+  border-color: var(--super-tutor-ask-accent);
+}
+
+.super-tutor-ask-radio.is-checked::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--super-tutor-ask-accent);
+}
+
+/* Multi-select: hairline checkbox. */
+.super-tutor-ask-check {
+  border-radius: 3px;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.super-tutor-ask-check.is-checked {
+  background: var(--super-tutor-ask-accent);
+  border-color: var(--super-tutor-ask-accent);
+}
+
+/* Drawn tick: a glyph's side bearings would sit it off-center. */
+.super-tutor-ask-check.is-checked::after {
+  content: "";
+  position: absolute;
+  top: 0.5px;
+  left: 4px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--text-on-accent);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.super-tutor-ask-custom-item :is(.super-tutor-ask-check, .super-tutor-ask-radio) {
+  margin-top: 0;
+}
+
+/* ── Custom input ────────────────────────────── */
+
+.super-tutor-ask-custom-item {
+  align-items: center;
+  cursor: text;
+}
+
+.super-tutor-ask-item input.super-tutor-ask-custom-text,
+.super-tutor-ask-item input.super-tutor-ask-custom-text:hover,
+.super-tutor-ask-item input.super-tutor-ask-custom-text:focus {
+  border: none;
+  border-bottom: 1px solid var(--background-modifier-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--text-normal);
+  outline: none;
+  padding: 0;
+  width: 0;
+  height: auto;
+  min-height: 18px;
+  line-height: 1.45;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.super-tutor-ask-item input.super-tutor-ask-custom-text:focus {
+  border-bottom-color: var(--super-tutor-ask-accent);
+}
+
+.super-tutor-ask-custom-text::placeholder {
+  color: var(--text-faint);
+}
+
+/* ── Review & submit ─────────────────────────── */
+
+.super-tutor-ask-review {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: 10px;
+}
+
+.super-tutor-ask-question-inline .super-tutor-ask-review {
+  margin-inline: -8px;
+}
+
+.super-tutor-tool-content .super-tutor-ask-review {
+  font-size: calc(13 * var(--super-tutor-font-px));
+}
+
+.super-tutor-ask-review:last-child {
+  margin-bottom: 0;
+}
+
+.super-tutor-ask-review-pair {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+button.super-tutor-ask-review-pair {
+  box-sizing: border-box;
+  width: 100%;
+  cursor: pointer;
+}
+
+button.super-tutor-ask-review-pair:hover {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-ask-review-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.super-tutor-ask-review-body .super-tutor-ask-list {
+  margin: 4px 0 0;
+}
+
+.super-tutor-ask-review-q-text {
+  color: var(--text-muted);
+}
+
+.super-tutor-ask-review-a-text {
+  color: var(--text-normal);
+  overflow-wrap: anywhere;
+}
+
+.super-tutor-ask-review-empty {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.super-tutor-ask-review-prompt {
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.super-tutor-ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+button.super-tutor-ask-item.super-tutor-ask-action,
+button.super-tutor-ask-item.super-tutor-ask-action:is(:hover, :focus, :active, .is-focused) {
+  width: auto;
+  align-items: center;
+  padding: 4px 14px;
+  order: 1;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  color: var(--text-normal);
+}
+
+/* Filled primary surface: explicit modifier per the control-reset rule. */
+button.super-tutor-ask-action.super-tutor-ask-action--primary,
+button.super-tutor-ask-action.super-tutor-ask-action--primary:is(:hover, :focus, :active, .is-focused) {
+  order: 2;
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+button.super-tutor-ask-action.super-tutor-ask-action--primary:hover {
+  background: var(--interactive-accent-hover);
+}
+
+button.super-tutor-ask-item.super-tutor-ask-action.is-focused {
+  outline: 1px solid var(--super-tutor-ask-accent);
+  outline-offset: 2px;
+}
+
+button.super-tutor-ask-action.super-tutor-ask-action--primary:is(.is-disabled, :disabled) {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.super-tutor-ask-action.super-tutor-ask-action--primary .super-tutor-ask-item-label {
+  color: inherit;
+}
+
+.super-tutor-ask-error {
+  margin-top: 8px;
+  color: var(--text-error);
+}
+
+/* ── Approval header (inline permission request) ── */
+
+.super-tutor-ask-approval-info {
+  padding: 10px 12px 0;
+}
+
+.super-tutor-ask-approval-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--background-secondary);
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
+.super-tutor-ask-approval-icon {
+  color: var(--super-tutor-brand);
+}
+
+.super-tutor-ask-approval-tool-name {
+  font-weight: 600;
+}
+
+.super-tutor-ask-approval-reason {
+  color: var(--text-muted);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  margin-bottom: 6px;
+}
+
+.super-tutor-ask-approval-blocked-path {
+  font-family: var(--font-monospace);
+  font-size: calc(11 * var(--super-tutor-font-px));
+  color: var(--text-muted);
+  padding: 3px 6px;
+  background: var(--background-primary-alt);
+  border-radius: 4px;
+  margin-bottom: 6px;
+  word-break: break-all;
+}
+
+.super-tutor-ask-approval-desc {
+  max-height: min(30vh, 240px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px;
+  background: var(--background-primary-alt);
+  border-radius: 6px;
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  word-break: break-all;
+}
+
+.super-tutor-ask-approval-desc:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+/* ── Action picker ───────────────────────────── */
+
+.super-tutor-ask-question-inline--picker {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* A quiet border replaces the accent outline; the rows show their own keyboard focus. */
+.super-tutor-ask-question-inline--picker:focus-visible {
+  outline: none;
+  border-color: var(--background-modifier-border-focus);
+}
+
+.super-tutor-ask-question-inline--picker .super-tutor-ask-inline-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 10px 2px 14px;
+  font-size: inherit;
+  color: var(--text-normal);
+}
+
+.super-tutor-ask-picker-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--color-orange);
+  background: rgba(var(--color-orange-rgb), 0.14);
+}
+
+.super-tutor-ask-picker-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-ask-picker-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.super-tutor-ask-picker-title {
+  font-weight: 600;
+}
+
+.super-tutor-ask-picker-subtitle {
+  font-size: calc(12 * var(--super-tutor-font-px));
+  color: var(--text-muted);
+}
+
+button.super-tutor-ask-picker-close,
+button.super-tutor-ask-picker-close:is(:hover, :focus, :active) {
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+button.super-tutor-ask-picker-close:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+button.super-tutor-ask-picker-close:focus-visible {
+  outline: 1px solid var(--super-tutor-ask-accent);
+  outline-offset: 1px;
+}
+
+.super-tutor-ask-question-inline--picker .super-tutor-ask-list {
+  margin: 0 -6px;
+  max-height: min(45vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.super-tutor-ask-question-inline--picker .super-tutor-ask-item {
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+/* The scrolling list clips an outset outline. */
+.super-tutor-ask-question-inline--picker button.super-tutor-ask-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.super-tutor-ask-action-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 20px;
+  color: var(--text-muted);
+}
+
+.super-tutor-ask-action-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-ask-question-inline--picker .super-tutor-ask-label-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.super-tutor-ask-question-inline--picker .super-tutor-ask-item-label {
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+}
+
+/* A click authorizes the retry, so the full location stays visible: it wraps rather than clipping. */
+.super-tutor-ask-action-location {
+  overflow-wrap: anywhere;
+  font-family: var(--font-monospace);
+  font-size: calc(11 * var(--super-tutor-font-px));
+  color: var(--text-faint);
+}
+
+/* Rationales stay compact until keyboard focus reaches the row; hover never reflows the row under the pointer. */
+.super-tutor-ask-question-inline--picker .super-tutor-ask-item-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.super-tutor-ask-question-inline--picker .super-tutor-ask-item.is-focused .super-tutor-ask-item-desc {
+  display: block;
+}
+
+.super-tutor-ask-picker-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  font-size: calc(11.5 * var(--super-tutor-font-px));
+  color: var(--text-faint);
+}
+
+.super-tutor-ask-picker-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.super-tutor-ask-picker-hint kbd {
+  padding: 0 5px;
+  border: 1px solid var(--background-modifier-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: var(--font-monospace);
+  font-size: calc(10.5 * var(--super-tutor-font-px));
+  color: var(--text-muted);
+}

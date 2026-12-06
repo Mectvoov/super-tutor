@@ -1,0 +1,11 @@
+/*
+ * Visibility utilities are imported late so they can override component display
+ * defaults without importance flags.
+ */
+.super-tutor-hidden.super-tutor-hidden {
+  display: none;
+}
+
+.super-tutor-visible-flex.super-tutor-visible-flex {
+  display: flex;
+}

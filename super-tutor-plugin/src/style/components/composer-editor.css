@@ -1,0 +1,126 @@
+/* The wrapper owns composer chrome; CodeMirror owns document layout and scrolling. */
+.super-tutor-input-wrapper .super-tutor-composer-editor {
+  --no-tooltip: true;
+
+  /* Shared by the pre-mount placeholder and CodeMirror's content and lines. */
+  --super-tutor-composer-padding-top: 12px;
+  --super-tutor-composer-padding-inline: 13px;
+  --super-tutor-composer-padding-bottom: 2px;
+
+  width: 100%;
+  min-width: 0;
+
+  /* About two lines when idle; the editor grows with its content. */
+  min-height: 48px;
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: calc(14 * var(--super-tutor-font-px));
+
+  /* One source for the pre-mount placeholder and the mounted editor, so first focus does not shift layout. */
+  line-height: 1.4;
+  cursor: text;
+  white-space: pre-wrap;
+}
+
+.super-tutor-composer-editor:focus,
+.super-tutor-composer-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.super-tutor-composer-editor:empty::before {
+  display: block;
+  padding: var(--super-tutor-composer-padding-top) var(--super-tutor-composer-padding-inline) var(--super-tutor-composer-padding-bottom);
+  content: attr(data-placeholder);
+  color: var(--text-muted);
+}
+
+/* Restored drafts are plain text until first focus mounts CodeMirror. */
+.super-tutor-composer-editor[role="textbox"]:not(:empty) {
+  padding: var(--super-tutor-composer-padding-top) var(--super-tutor-composer-padding-inline) var(--super-tutor-composer-padding-bottom);
+  max-height: var(--super-tutor-textarea-max-height, none);
+  overflow: auto;
+}
+
+.super-tutor-composer-editor .cm-editor {
+  background: transparent;
+}
+
+.super-tutor-composer-editor .cm-scroller {
+  max-height: var(--super-tutor-textarea-max-height, none);
+  overflow: auto;
+  font-family: inherit;
+  line-height: inherit;
+}
+
+/*
+ * Text lines up with the toolbar content (13px in) and gets more room above than below,
+ * since the toolbar under it already adds space.
+ */
+.super-tutor-composer-editor .cm-content {
+  padding: var(--super-tutor-composer-padding-top) 0 var(--super-tutor-composer-padding-bottom);
+  min-height: 48px;
+  caret-color: var(--text-normal);
+}
+
+.super-tutor-composer-editor .cm-line {
+  padding: 0 var(--super-tutor-composer-padding-inline);
+}
+
+/*
+ * CodeMirror's inline-block hint makes the native caret beside it as tall as the whole hint
+ * once it wraps; inline, the caret takes the first line's height and the hint wraps the same.
+ */
+.super-tutor-composer-editor .cm-placeholder {
+  display: inline;
+  color: var(--text-muted);
+}
+
+.super-tutor-composer-editor .super-tutor-prompt-suggestion-hint {
+  color: var(--text-faint);
+}
+
+.super-tutor-composer-editor .cm-cursor {
+  border-left-color: var(--text-normal);
+}
+
+.super-tutor-composer-wikilink > p {
+  display: inline;
+  margin: 0;
+}
+
+.super-tutor-composer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0 0.3em;
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  vertical-align: baseline;
+}
+
+.super-tutor-composer-chip-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.super-tutor-composer-chip-icon svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* Commands read as code: a monospaced chip rather than prose, with the prefix joined to the name. */
+.super-tutor-composer-command {
+  gap: 0;
+  color: var(--text-normal);
+  font-family: var(--font-monospace);
+  font-size: 0.9em;
+  font-weight: var(--font-semibold);
+}
+
+.super-tutor-composer-command-prefix {
+  font-weight: var(--font-extrabold);
+}

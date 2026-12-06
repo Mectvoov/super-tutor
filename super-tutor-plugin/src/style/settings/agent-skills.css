@@ -1,0 +1,241 @@
+.super-tutor-agent-skills-header {
+  gap: 12px;
+}
+
+.super-tutor-agent-skills-help {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-agent-skills-help p {
+  margin: 0;
+}
+
+.super-tutor-agent-skills-header .super-tutor-sp-header-actions {
+  flex-shrink: 0;
+}
+
+.super-tutor-agent-skill-instructions {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 220px;
+  margin-top: 8px;
+  resize: vertical;
+  font-family: var(--font-monospace);
+}
+
+.super-tutor-agent-skill-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.super-tutor-agent-skills-diagnostics {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--text-error);
+  border-radius: 6px;
+}
+
+.super-tutor-agent-skills-diagnostics-title {
+  margin-bottom: 8px;
+  color: var(--text-error);
+  font-weight: var(--font-semibold);
+}
+
+.super-tutor-agent-skills-diagnostic {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-agent-skills-diagnostic + .super-tutor-agent-skills-diagnostic {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-agent-skills-diagnostic-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.super-tutor-agent-skills-diagnostic .super-tutor-sp-item-actions {
+  flex-shrink: 0;
+}
+
+.super-tutor-agent-skills-error {
+  padding: 12px;
+  color: var(--text-error);
+}
+
+.super-tutor-agent-skill-delete-description {
+  color: var(--text-warning);
+}
+
+.super-tutor-skills-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--size-4-4);
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+}
+
+.super-tutor-agent-skills-commands {
+  margin-top: 16px;
+}
+
+.super-tutor-agent-skills-commands-title {
+  font-weight: var(--font-semibold);
+}
+
+.super-tutor-agent-skills-commands .setting-item-description {
+  margin: 4px 0 8px;
+}
+
+.super-tutor-agent-skill-warning {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--background-modifier-hover);
+  color: var(--text-warning);
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-skill-sync-modal h3 {
+  margin: 16px 0 8px;
+  font-size: var(--font-ui-medium);
+}
+
+.super-tutor-skill-sync-points {
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-skill-sync-pro {
+  color: var(--text-muted);
+}
+
+.super-tutor-skill-sync-con {
+  color: var(--text-warning);
+}
+
+.super-tutor-skill-sync-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.super-tutor-skill-sync-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+}
+
+.super-tutor-skill-sync-card legend {
+  padding: 0 4px;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-skill-sync-status {
+  margin: 0;
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-skill-sync-status.super-tutor-skill-sync-status--ready {
+  color: var(--text-success);
+}
+
+.super-tutor-skill-sync-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-skill-sync-field span {
+  flex: 0 0 80px;
+  color: var(--text-muted);
+}
+
+.super-tutor-skill-sync-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.super-tutor-skill-sync-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-skill-sync-failures {
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+}
+
+/* Keeps the next setting's divider from landing on the last box's bottom border. */
+.super-tutor-skills-tab {
+  margin-bottom: var(--size-4-6);
+}
+
+.super-tutor-settings .super-tutor-skills-subtabs {
+  align-items: center;
+}
+
+.super-tutor-skills-synced-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 6px;
+  border-radius: 50%;
+  background: var(--color-green);
+}
+
+.super-tutor-skills-subtabs-actions {
+  margin-left: auto;
+  padding-bottom: 4px;
+}
+
+.super-tutor-agent-skills-header .super-tutor-sp-header-actions {
+  align-items: center;
+}
+
+/* Spans the same width as the skill list above it, with a full-width divider. */
+.super-tutor-settings .setting-item.super-tutor-skills-hidden-setting {
+  padding-inline: 0;
+  padding-top: var(--size-4-4);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-settings .setting-item.super-tutor-skills-hidden-setting::before {
+  content: none;
+}
+
+/* Scoped to beat Obsidian's settings heading margins, which pushed the title off center. */
+.super-tutor-settings .super-tutor-agent-skills-header .super-tutor-agent-skills-title {
+  margin: 0;
+  line-height: var(--line-height-tight);
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+}

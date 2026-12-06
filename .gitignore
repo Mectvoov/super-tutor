@@ -1,0 +1,30 @@
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Local secrets & environment files
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# Build & dependency caches
+node_modules/
+dist/
+.next/
+.vite/
+.vite-temp/
+.vitest-cache/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+
+# Personal Obsidian Vault (kept local-only; contains personal notes and large PDFs)
+super tutor protype/

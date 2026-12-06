@@ -1,0 +1,424 @@
+/* Background tasks: a pill in the chip row and a panel that opens upward above it */
+
+/* The side-chat chip and the pill share one row. */
+.super-tutor-side-chat-chip-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  min-width: 0;
+}
+
+.super-tutor-background-tasks-panel-slot:empty {
+  display: none;
+}
+
+button.super-tutor-background-tasks-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  height: 24px;
+  margin: 0 0 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  cursor: pointer;
+}
+
+/* Only Obsidian's button chrome is reset per state; layout stays on the base rule so placement overrides hold. */
+button.super-tutor-background-tasks-pill,
+button.super-tutor-background-tasks-pill:is(:hover, :focus, :focus-visible, :active) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+button.super-tutor-background-tasks-pill:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--text-normal);
+}
+
+.super-tutor-input-nav-content .super-tutor-background-tasks-pill {
+  margin-bottom: 0;
+}
+
+/* Obsidian's own accent, the same for every provider. */
+.super-tutor-background-tasks-pill-icon {
+  display: inline-flex;
+  color: var(--interactive-accent);
+}
+
+/* Matches the side-chat chip's icon. */
+.super-tutor-background-tasks-pill-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-background-tasks-pill[data-state="running"] .super-tutor-background-tasks-pill-icon svg {
+  animation: super-tutor-spin 1.2s linear infinite;
+}
+
+/* The panel falls back into the chip row (zen, wide), above both chips. */
+.super-tutor-background-tasks-panel {
+  flex: 1 0 100%;
+  order: -1;
+  box-sizing: border-box;
+  margin: 0 0 6px;
+  padding: 2px 4px 4px;
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: 8px;
+
+  /* Secondary stays opaque when translucent themes clear the primary background. */
+  background-color: var(--background-secondary);
+}
+
+.super-tutor-background-tasks-panel[hidden] {
+  display: none;
+}
+
+.super-tutor-background-tasks-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* The heading takes the free space, so the header's actions sit together at the end. */
+.super-tutor-background-tasks-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 4px 3px;
+  color: var(--text-faint);
+  font-size: calc(10 * var(--super-tutor-font-px));
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.super-tutor-background-tasks-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(320px, 40vh);
+  overflow-y: auto;
+}
+
+.super-tutor-background-task-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+
+.super-tutor-background-task-row:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.super-tutor-background-task-main,
+button.super-tutor-background-task-main,
+button.super-tutor-background-task-main:is(:hover, :focus, :focus-visible, :active) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: auto;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  text-align: start;
+}
+
+button.super-tutor-background-task-main {
+  cursor: pointer;
+}
+
+/* Escape hands focus back to the pill and the rows, so they mark it with a fill rather than a ring. */
+button.super-tutor-background-tasks-pill:focus-visible,
+button.super-tutor-background-task-main:focus-visible {
+  outline: none;
+  background-color: var(--background-modifier-hover);
+}
+
+button.super-tutor-background-tasks-action:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: -2px;
+}
+
+.super-tutor-background-task-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.super-tutor-background-task-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* The task over its facts, so a long name keeps the row's width and neither line cuts the other. */
+.super-tutor-background-task-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.super-tutor-background-task-facts {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: calc(11 * var(--super-tutor-font-px));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.super-tutor-background-task-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.super-tutor-background-task[data-task-kind="shell"] > .super-tutor-background-task-row .super-tutor-background-task-label,
+.super-tutor-background-task[data-task-kind="monitor"] > .super-tutor-background-task-row .super-tutor-background-task-label {
+  font-family: var(--font-monospace);
+}
+
+.super-tutor-background-task-time {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: calc(11 * var(--super-tutor-font-px));
+}
+
+.super-tutor-background-task-time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every row's leading gutter; running work shows its spinner here. */
+.super-tutor-background-task-gutter {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+}
+
+.super-tutor-background-task-spinner {
+  color: var(--interactive-accent);
+}
+
+.super-tutor-background-task-spinner svg {
+  width: 12px;
+  height: 12px;
+  animation: super-tutor-spin 1.2s linear infinite;
+}
+
+button.super-tutor-background-tasks-action,
+button.super-tutor-background-tasks-action:is(:hover, :focus, :focus-visible, :active) {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+button.super-tutor-background-tasks-action:hover {
+  color: var(--text-normal);
+}
+
+button.super-tutor-background-task-stop:hover {
+  color: var(--text-error);
+}
+
+button.super-tutor-background-tasks-action svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* A filled square reads as Stop rather than an empty checkbox. */
+button.super-tutor-background-task-stop:not([aria-disabled="true"]) svg {
+  width: 10px;
+  height: 10px;
+  fill: currentcolor;
+}
+
+button.super-tutor-background-task-stop[aria-disabled="true"] {
+  cursor: default;
+}
+
+button.super-tutor-background-task-stop[aria-disabled="true"] svg {
+  animation: super-tutor-spin 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .super-tutor-background-tasks-pill[data-state="running"] .super-tutor-background-tasks-pill-icon svg,
+  .super-tutor-background-task-spinner svg,
+  button.super-tutor-background-task-stop[aria-disabled="true"] svg {
+    animation: none;
+  }
+}
+
+button.super-tutor-background-tasks-action[hidden] {
+  display: none;
+}
+
+.super-tutor-background-task-status {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: calc(11 * var(--super-tutor-font-px));
+}
+
+/* One agent's history; it replaces the list, so the panel's border is its only frame. */
+.super-tutor-agent-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.super-tutor-agent-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.super-tutor-agent-detail-titles {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.super-tutor-agent-detail-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-normal);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: var(--font-semibold);
+}
+
+.super-tutor-agent-detail-status,
+.super-tutor-agent-detail-progress {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: calc(11 * var(--super-tutor-font-px));
+}
+
+.super-tutor-agent-detail-progress {
+  padding: 0 4px 4px;
+}
+
+.super-tutor-agent-detail-progress[hidden],
+.super-tutor-agent-detail-prompt[hidden] {
+  display: none;
+}
+
+.super-tutor-agent-detail-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.super-tutor-agent-detail-body {
+  display: flex;
+  flex-direction: column;
+  /* Spaced as the main transcript spaces its messages. */
+  gap: 12px;
+  /* The view stands in for the list and the composer's input, so it takes their room. */
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+/* A continued agent's runs follow one another as the chat's turns do. */
+.super-tutor-agent-detail-run {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.super-tutor-agent-detail-prompt .super-tutor-message-content {
+  white-space: pre-wrap;
+}
+
+.super-tutor-agent-detail:focus {
+  outline: none;
+}
+
+/* Full height: the agent's history takes the main transcript's space; navigation stays. */
+.super-tutor-chat-panel--agent-detail-full-height > .super-tutor-tab-content-container {
+  display: none;
+}
+
+.super-tutor-chat-panel--agent-detail-full-height > .super-tutor-input-footer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Compact: the panel's own slot above the chip row grows; wide leaves it empty, and it must not. */
+.super-tutor-chat-panel--agent-detail-full-height > .super-tutor-input-footer > .super-tutor-background-tasks-panel-slot:not(:empty) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Wide: the panel sits inside the composer, so the composer grows around it. */
+.super-tutor-wide-session-layout .super-tutor-chat-panel--agent-detail-full-height > .super-tutor-input-footer > .super-tutor-active-input-slot,
+.super-tutor-wide-session-layout .super-tutor-chat-panel--agent-detail-full-height .super-tutor-active-input-slot > .super-tutor-input-composer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.super-tutor-background-tasks-panel--full-height {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.super-tutor-background-tasks-panel--full-height > .super-tutor-agent-detail {
+  flex: 1 1 auto;
+}
+
+.super-tutor-background-tasks-panel--full-height .super-tutor-agent-detail-body {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
+/*
+ * An open agent's view covers the lower part. Compact: the nav row beside the panel's slot goes.
+ * Wide: the panel sits in the composer, so everything else in the composer goes, except an
+ * approval or question the turn is waiting on.
+ */
+.super-tutor-chat-panel--agent-detail-open > .super-tutor-input-footer > .super-tutor-input-nav-row,
+.super-tutor-chat-panel--agent-detail-open > .super-tutor-input-footer > .super-tutor-side-chat-chip-slot,
+.super-tutor-input-composer--agent-view > :not(.super-tutor-background-tasks-panel, .super-tutor-ask-question-inline) {
+  display: none;
+}
+
+button.super-tutor-background-tasks-pill[hidden] {
+  display: none;
+}

@@ -1,0 +1,105 @@
+/* Full-size Image Modal */
+.super-tutor-image-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 85%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  cursor: pointer;
+}
+
+/* The dialog is the full-screen stage the image zooms and pans within. */
+.super-tutor-image-modal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.super-tutor-image-modal img {
+  max-width: 90vw;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 50%);
+  cursor: zoom-in;
+  transform-origin: center;
+}
+
+.super-tutor-image-modal.is-zoomed,
+.super-tutor-image-modal.is-zoomed img {
+  cursor: grab;
+}
+
+.super-tutor-image-modal.is-zoomed img {
+  border-radius: 0;
+}
+
+.super-tutor-image-modal.is-panning,
+.super-tutor-image-modal.is-panning img {
+  cursor: grabbing;
+}
+
+.super-tutor-image-modal-zoom {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.super-tutor-image-modal-zoom:empty {
+  display: none;
+}
+
+button.super-tutor-image-modal-close,
+button.super-tutor-image-modal-close:focus,
+button.super-tutor-image-modal-close:active {
+  appearance: none;
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background-secondary);
+  background-image: none;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--text-muted);
+  --icon-size: 18px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+button.super-tutor-image-modal-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+button.super-tutor-image-modal-close:hover {
+  border: 0;
+  background: var(--background-modifier-error);
+  background-image: none;
+  color: var(--text-on-accent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+}

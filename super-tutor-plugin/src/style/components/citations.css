@@ -1,0 +1,57 @@
+.super-tutor-citations {
+  margin: 8px 0;
+  color: var(--text-muted);
+  font-size: calc(12 * var(--super-tutor-font-px));
+}
+
+.super-tutor-citations-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.super-tutor-citations-chevron {
+  color: var(--text-faint);
+  transition: transform 0.15s ease;
+}
+
+.super-tutor-citations.expanded .super-tutor-citations-chevron {
+  transform: rotate(90deg);
+}
+
+.super-tutor-citations-label {
+  font-weight: 500;
+}
+
+.super-tutor-citations-count {
+  color: var(--text-faint);
+}
+
+.super-tutor-citations-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 0 7px;
+  padding: 4px 0 4px 17px;
+  border-inline-start: 2px solid var(--background-modifier-border);
+}
+
+.super-tutor-citation-location {
+  font-family: var(--font-monospace);
+  overflow-wrap: anywhere;
+}
+
+.super-tutor-citation-note {
+  margin-top: 2px;
+  color: var(--text-faint);
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .super-tutor-citations-chevron {
+    transition: none;
+  }
+}

@@ -1,0 +1,63 @@
+import { setIcon } from 'obsidian';
+
+import type { TodoItem } from '@/core/tools/todo';
+import { setToolStatus } from '@/features/chat/rendering/tools/toolStatus';
+import { t } from '@/i18n/i18n';
+
+function getTodos(input: Record<string, unknown>): TodoItem[] | undefined {
+  const todos = input.todos;
+  if (!todos || !Array.isArray(todos)) return undefined;
+  return todos as TodoItem[];
+}
+
+function countCompleted(todos: TodoItem[]): number {
+  return todos.filter(t => t.status === 'completed').length;
+}
+
+export function getTodoName(input: Record<string, unknown>): string {
+  const todos = getTodos(input);
+  return todos && todos.length > 0 ? t('chat.tools.taskProgress', { completed: countCompleted(todos), total: todos.length }) : t('chat.tools.tasks');
+}
+
+export function getTodoLabel(input: Record<string, unknown>): string {
+  const todos = getTodos(input);
+  return todos ? t('chat.tools.taskProgressLabel', { completed: countCompleted(todos), total: todos.length }) : t('chat.tools.tasks');
+}
+
+/** The in-progress task's active form, shown beside the collapsed header. */
+export function getCurrentTaskText(input: Record<string, unknown>): string {
+  return getTodos(input)?.find(t => t.status === 'in_progress')?.activeForm ?? '';
+}
+
+export function setTodoWriteStatus(statusEl: HTMLElement, input: Record<string, unknown>): void {
+  const isComplete = getTodos(input)?.every(t => t.status === 'completed') ?? false;
+  if (isComplete) {
+    setToolStatus(statusEl, 'completed', 'super-tutor-tool-status');
+  } else {
+    setToolStatus(statusEl, 'running', 'super-tutor-tool-status', t('chat.tools.inProgress'));
+  }
+}
+
+export function renderTodoWriteContent(container: HTMLElement, input: Record<string, unknown>): void {
+  container.empty();
+  container.addClass('super-tutor-tool-content-todo');
+  container.addClass('super-tutor-todo-list-container');
+
+  const todos = getTodos(input);
+  if (!todos) {
+    const item = container.createSpan({ cls: 'super-tutor-tool-result-item' });
+    item.setText(t('chat.tools.tasksUpdated'));
+    return;
+  }
+
+  for (const todo of todos) {
+    const item = container.createDiv({ cls: `super-tutor-todo-item super-tutor-todo-${todo.status}` });
+
+    const icon = item.createSpan({ cls: 'super-tutor-todo-status-icon' });
+    icon.setAttribute('aria-hidden', 'true');
+    setIcon(icon, todo.status === 'completed' ? 'check' : 'dot');
+
+    const text = item.createSpan({ cls: 'super-tutor-todo-text' });
+    text.setText(todo.status === 'in_progress' ? todo.activeForm : todo.content);
+  }
+}

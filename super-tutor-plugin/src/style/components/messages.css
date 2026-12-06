@@ -1,0 +1,875 @@
+/* Messages wrapper (for scroll-to-bottom button positioning) */
+.super-tutor-messages-wrapper {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.super-tutor-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Focusable messages panel for vim-style navigation */
+.super-tutor-messages-focusable:focus {
+  outline: none;
+}
+
+/* Welcome message - claude.ai style */
+.super-tutor-welcome {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 20px;
+  min-height: 200px;
+}
+
+.super-tutor-welcome-text {
+  font-family: Copernicus, 'Tiempos Headline', Tiempos, Georgia, 'Times New Roman', serif;
+  font-size: calc(28 * var(--super-tutor-font-px));
+  font-weight: 300;
+  color: var(--text-muted);
+  letter-spacing: -0.01em;
+}
+
+.super-tutor-welcome-linked-content {
+  position: relative;
+  min-width: 0;
+  width: min(420px, 100%);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.super-tutor-welcome-linked-content:empty {
+  display: none;
+}
+
+.super-tutor-linked-content-selector-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 4px;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  line-height: 1.4;
+}
+
+.super-tutor-linked-content-selector {
+  appearance: none;
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow: hidden;
+  direction: ltr;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.super-tutor-linked-content-selector:hover,
+.super-tutor-linked-content-selector:focus-visible,
+.super-tutor-linked-content-selector:active {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+.super-tutor-linked-content-selector:focus-visible {
+  outline: none;
+}
+
+.super-tutor-linked-content-selector:disabled {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.super-tutor-welcome-linked-content .super-tutor-linked-content-selector-row > button.super-tutor-linked-content-selector,
+.super-tutor-welcome-linked-content .super-tutor-linked-content-selector-row > button.super-tutor-linked-content-selector:hover,
+.super-tutor-welcome-linked-content .super-tutor-linked-content-selector-row > button.super-tutor-linked-content-selector:focus-visible,
+.super-tutor-welcome-linked-content .super-tutor-linked-content-selector-row > button.super-tutor-linked-content-selector:active {
+  appearance: none;
+  min-width: 0;
+  width: auto;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.super-tutor-linked-content-selector-row.is-editing .super-tutor-linked-content-selector {
+  display: none;
+}
+
+.super-tutor-linked-content-selector-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-linked-content-selector-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-linked-content-selector-prefix {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.super-tutor-linked-content-picker.super-tutor-composer-dropdown.is-visible {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline: 0;
+  bottom: auto;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  max-height: min(360px, 55vh);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: start;
+}
+
+.super-tutor-linked-content-picker-search {
+  min-width: 0;
+  width: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--interactive-accent);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+}
+
+.super-tutor-linked-content-picker-search:hover {
+  border: 0;
+  border-bottom: 1px solid var(--interactive-accent);
+  background: transparent;
+  box-shadow: none;
+}
+
+.super-tutor-linked-content-picker-search:focus {
+  outline: none;
+  border: 0;
+  border-bottom: 1px solid var(--interactive-accent);
+  background: transparent;
+  box-shadow: none;
+}
+
+.super-tutor-welcome-linked-content .super-tutor-linked-content-selector-row > input[type='text'].super-tutor-linked-content-picker-search,
+.super-tutor-welcome-linked-content .super-tutor-linked-content-selector-row > input[type='text'].super-tutor-linked-content-picker-search:hover,
+.super-tutor-welcome-linked-content .super-tutor-linked-content-selector-row > input[type='text'].super-tutor-linked-content-picker-search:focus,
+.super-tutor-welcome-linked-content .super-tutor-linked-content-selector-row > input[type='text'].super-tutor-linked-content-picker-search:active {
+  appearance: none;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--interactive-accent);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.super-tutor-linked-content-picker-search::placeholder {
+  color: var(--text-muted);
+}
+
+.super-tutor-linked-content-picker-search:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.super-tutor-linked-content-picker-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.super-tutor-linked-content-picker-option-path::before {
+  content: ' ';
+}
+
+.super-tutor-linked-content-picker button.super-tutor-linked-content-picker-option {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  text-align: start;
+}
+
+.super-tutor-linked-content-picker button.super-tutor-linked-content-picker-option:focus-visible,
+.super-tutor-linked-content-picker button.super-tutor-linked-content-picker-option:active {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.super-tutor-linked-content-picker button.super-tutor-linked-content-picker-option:focus-visible {
+  outline: 1px solid var(--interactive-accent);
+  outline-offset: -1px;
+}
+
+.super-tutor-linked-content-picker button.super-tutor-linked-content-picker-option:hover,
+.super-tutor-linked-content-picker button.super-tutor-linked-content-picker-option.is-selected {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-linked-content-picker button.super-tutor-linked-content-picker-option:disabled {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.super-tutor-linked-content-picker-empty {
+  color: var(--text-muted);
+  font-size: calc(11 * var(--super-tutor-font-px));
+  padding: 8px;
+  text-align: center;
+}
+
+.super-tutor-message {
+  overflow-wrap: break-word;
+}
+
+.super-tutor-message-user {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: flex-end;
+  max-width: 95%;
+}
+
+.super-tutor-message-user > .super-tutor-message-content {
+  position: relative;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  background: rgb(0 0 0 / 30%);
+  border-radius: 8px;
+  border-end-end-radius: 4px;
+}
+
+.super-tutor-message-user ol {
+  list-style-position: inside;
+}
+
+.super-tutor-message-user ol > li::marker {
+  color: inherit;
+}
+
+/* Text selection in user messages - visible highlight */
+.super-tutor-message-user ::selection {
+  background: rgb(255 255 255 / 35%);
+  color: inherit;
+}
+
+.super-tutor-message-assistant {
+  flex-shrink: 0;
+  align-self: stretch;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: start;
+}
+
+.super-tutor-message-content {
+  font-size: calc(16 * var(--super-tutor-font-px));
+  line-height: 1.5;
+  overflow-x: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  unicode-bidi: plaintext; /* Proper BiDi text handling for mixed RTL/LTR */
+}
+
+.super-tutor-interrupted {
+  color: #d45d5d;
+}
+
+.super-tutor-interrupted-hint {
+  color: var(--text-muted);
+}
+
+.super-tutor-text-block {
+  position: relative;
+}
+
+/* The context qualifier outranks themes that style every `button:not(button.clickable-icon)` (#2306). */
+:is(.super-tutor-text-block, .super-tutor-message-actions) button.super-tutor-text-copy-btn {
+  appearance: none;
+  position: absolute;
+  bottom: 0;
+  inset-inline-end: 0;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  font: inherit;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+:is(.super-tutor-text-block, .super-tutor-message-actions) button.super-tutor-text-copy-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-text-block:hover button.super-tutor-text-copy-btn {
+  opacity: 1;
+}
+
+:is(.super-tutor-text-block, .super-tutor-message-actions) button.super-tutor-text-copy-btn:hover,
+:is(.super-tutor-text-block, .super-tutor-message-actions) button.super-tutor-text-copy-btn:focus-visible,
+:is(.super-tutor-text-block, .super-tutor-message-actions) button.super-tutor-text-copy-btn:active {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+:is(.super-tutor-text-block, .super-tutor-message-actions) button.super-tutor-text-copy-btn:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+  opacity: 1;
+}
+
+:is(.super-tutor-text-block, .super-tutor-message-actions) button.super-tutor-text-copy-btn:disabled {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+:is(.super-tutor-text-block, .super-tutor-message-actions) button.super-tutor-text-copy-btn.copied {
+  color: var(--text-accent);
+  font-size: calc(11 * var(--super-tutor-font-px));
+  font-family: var(--font-monospace);
+}
+
+.super-tutor-message-content p {
+  margin: 0 0 8px;
+}
+
+.super-tutor-message-content p:last-child {
+  margin-bottom: 0;
+}
+
+.super-tutor-message-content ul,
+.super-tutor-message-content ol {
+  margin: 8px 0;
+  padding-inline-start: 20px;
+}
+
+/* Full-width tables */
+.super-tutor-message-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+
+.super-tutor-message-content th,
+.super-tutor-message-content td {
+  border: 1px solid var(--background-modifier-border);
+  padding: 6px 10px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.super-tutor-message-content th {
+  background: var(--background-secondary);
+  font-weight: 600;
+}
+
+.super-tutor-message-content tr:hover {
+  background: var(--background-secondary-alt);
+}
+
+.super-tutor-messages::-webkit-scrollbar {
+  width: 6px;
+}
+
+.super-tutor-messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.super-tutor-messages::-webkit-scrollbar-thumb {
+  background: var(--background-modifier-border);
+  border-radius: 3px;
+}
+
+.super-tutor-messages::-webkit-scrollbar-thumb:hover {
+  background: var(--background-modifier-border-hover);
+}
+
+.super-tutor-message-timestamp {
+  color: var(--text-faint);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.super-tutor-message-user .super-tutor-message-timestamp {
+  text-align: end;
+}
+
+.super-tutor-message-images .super-tutor-message-timestamp {
+  flex-basis: 100%;
+  text-align: end;
+}
+
+/* Completed turn history and message actions */
+.super-tutor-work,
+.super-tutor-task-notification {
+  margin-bottom: 10px;
+}
+
+button.super-tutor-work-header {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.super-tutor-work-header:hover,
+button.super-tutor-work-header:focus-visible,
+button.super-tutor-work-header:active {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+button.super-tutor-work-header:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+button.super-tutor-work-header:disabled {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.super-tutor-work-history {
+  margin-top: 8px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-work-history[hidden] {
+  display: none;
+}
+
+.super-tutor-work-history > .super-tutor-message {
+  padding: 0 0 8px;
+}
+
+.super-tutor-user-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  /* Keep the row in the message's hover area without shifting the conversation. */
+  opacity: 0;
+  pointer-events: none;
+}
+
+.super-tutor-message-user > .super-tutor-user-msg-actions {
+  justify-content: flex-end;
+}
+
+/* Focus reveals the row only from its own buttons: collapsible headers elsewhere in
+   the turn keep DOM focus after a click and would otherwise pin the row open. */
+.super-tutor-message:hover > .super-tutor-message-actions,
+.super-tutor-message-images:hover > .super-tutor-message-actions,
+.super-tutor-message-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.super-tutor-branch-position {
+  color: var(--text-muted);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  font-variant-numeric: tabular-nums;
+}
+
+.super-tutor-message-user.super-tutor-message-branched {
+  max-width: min(95%, calc(100% - 26px));
+}
+
+/* Keep the marker outside the bubble visible while long prompt content scrolls. */
+.super-tutor-message-branched > .super-tutor-message-content {
+  overflow: visible;
+}
+
+.super-tutor-message-branched > .super-tutor-message-content > .super-tutor-text-block {
+  overflow-x: auto;
+}
+
+.super-tutor-branch-marker {
+  position: absolute;
+  left: -22px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  color: var(--text-faint);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.super-tutor-branch-marker svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-message-user:hover .super-tutor-branch-marker,
+.super-tutor-message-user:focus-within .super-tutor-branch-marker {
+  opacity: 0;
+}
+
+/* Toolbar text sits in the same 16px box as the action icons. */
+.super-tutor-message-actions .super-tutor-message-timestamp,
+.super-tutor-message-actions .super-tutor-response-throughput {
+  font-size: calc(13 * var(--super-tutor-font-px));
+  line-height: calc(16 * var(--super-tutor-font-px));
+}
+
+.super-tutor-message-assistant > .super-tutor-message-actions .super-tutor-message-timestamp {
+  margin-inline-start: auto;
+}
+
+.super-tutor-message-actions button.super-tutor-text-copy-btn {
+  position: static;
+  opacity: 1;
+}
+
+/* Both toolbar classes outrank themes that style every `button:not(button.clickable-icon)` (#2306). */
+.super-tutor-user-msg-actions.super-tutor-message-actions button {
+  appearance: none;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font: inherit;
+  transition: color 0.15s;
+}
+
+.super-tutor-user-msg-actions.super-tutor-message-actions button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-user-msg-actions.super-tutor-message-actions button:hover,
+.super-tutor-user-msg-actions.super-tutor-message-actions button:focus-visible,
+.super-tutor-user-msg-actions.super-tutor-message-actions button:active {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+.super-tutor-user-msg-actions.super-tutor-message-actions button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.super-tutor-user-msg-actions.super-tutor-message-actions button:disabled {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.super-tutor-user-msg-actions.super-tutor-message-actions button.copied {
+  color: var(--text-accent);
+  font-size: calc(11 * var(--super-tutor-font-px));
+  font-family: var(--font-monospace);
+}
+
+/* Compact boundary indicator */
+.super-tutor-compact-boundary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.super-tutor-compact-boundary::before,
+.super-tutor-compact-boundary::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--background-modifier-border);
+}
+
+.super-tutor-compact-boundary-label {
+  color: var(--text-muted);
+  font-size: calc(11 * var(--super-tutor-font-px));
+  white-space: nowrap;
+}
+
+/* A Stop hook's feedback sits between the reply it sent back and the work after it. */
+.super-tutor-stop-hook {
+  margin: 10px 0;
+  padding: 4px 0 4px 10px;
+  border-left: 2px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: calc(12 * var(--super-tutor-font-px));
+}
+
+.super-tutor-stop-hook-label {
+  font-weight: var(--font-semibold);
+}
+
+.super-tutor-stop-hook-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.super-tutor-earlier-messages {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 12px;
+}
+
+.super-tutor-earlier-messages > button.super-tutor-earlier-messages-btn,
+.super-tutor-earlier-messages > button.super-tutor-earlier-messages-btn:hover,
+.super-tutor-earlier-messages > button.super-tutor-earlier-messages-btn:focus-visible,
+.super-tutor-earlier-messages > button.super-tutor-earlier-messages-btn:active {
+  appearance: none;
+  width: auto;
+  height: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  cursor: pointer;
+}
+
+.super-tutor-earlier-messages > button.super-tutor-earlier-messages-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-earlier-messages > button.super-tutor-earlier-messages-btn:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.super-tutor-tab-hydration {
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.super-tutor-tab-hydration-loading::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border: 2px solid var(--background-modifier-border);
+  border-top-color: var(--interactive-accent);
+  border-radius: 50%;
+  animation: super-tutor-spin 0.8s linear infinite;
+  vertical-align: -2px;
+}
+
+.super-tutor-tab-hydration-error {
+  max-width: 420px;
+  color: var(--text-error, var(--super-tutor-error));
+}
+
+.super-tutor-message-actions:empty {
+  display: none;
+}
+
+.super-tutor-message-images > .super-tutor-message-actions {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+
+.super-tutor-response-throughput {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Floating Quote action over text selected in a message */
+.super-tutor-messages-wrapper button.super-tutor-message-quote-btn,
+.super-tutor-messages-wrapper button.super-tutor-message-quote-btn:hover,
+.super-tutor-messages-wrapper button.super-tutor-message-quote-btn:focus-visible,
+.super-tutor-messages-wrapper button.super-tutor-message-quote-btn:active {
+  appearance: none;
+  position: absolute;
+  top: var(--super-tutor-quote-btn-top, 0);
+  left: var(--super-tutor-quote-btn-left, 0);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-secondary);
+  box-shadow: var(--shadow-s);
+  color: var(--text-normal);
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(13 * var(--super-tutor-font-px));
+}
+
+.super-tutor-messages-wrapper button.super-tutor-message-quote-btn:hover {
+  background: var(--background-secondary-alt);
+}
+
+.super-tutor-messages-wrapper button.super-tutor-message-quote-btn:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.super-tutor-messages-wrapper button.super-tutor-message-quote-btn[hidden] {
+  display: none;
+}
+
+.super-tutor-message-quote-btn-icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+/* Session links: text-styled native buttons that open another session from the transcript. */
+button.super-tutor-session-link,
+button.super-tutor-session-link:hover,
+button.super-tutor-session-link:focus-visible,
+button.super-tutor-session-link:active {
+  appearance: none;
+  display: inline;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--link-color);
+  cursor: pointer;
+}
+
+button.super-tutor-session-link:hover {
+  color: var(--link-color-hover);
+  text-decoration: underline;
+}
+
+button.super-tutor-session-link:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+/* Sender of a message delivered from another session, above the message body. */
+.super-tutor-session-message-sender {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.3em;
+  margin-bottom: 4px;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  color: var(--text-muted);
+}

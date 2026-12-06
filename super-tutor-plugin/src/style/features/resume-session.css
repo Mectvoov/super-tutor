@@ -1,0 +1,122 @@
+/* Resume Session Dropdown */
+.super-tutor-resume-dropdown {
+  display: none;
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  margin-bottom: 4px;
+  /* Backdrop blur can corrupt translucent Obsidian windows on macOS. */
+  background-color: #fff;
+  background-image: linear-gradient(var(--background-secondary), var(--background-secondary));
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  z-index: 1000;
+  max-height: 400px;
+  overflow: hidden;
+}
+
+body.theme-dark .super-tutor-resume-dropdown {
+  background-color: #1e1e1e;
+}
+
+.super-tutor-resume-dropdown.visible {
+  display: block;
+}
+
+.super-tutor-resume-header {
+  padding: 8px 12px;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-resume-list {
+  max-height: 350px;
+  overflow-y: auto;
+}
+
+.super-tutor-resume-empty {
+  padding: 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: calc(13 * var(--super-tutor-font-px));
+}
+
+.super-tutor-resume-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--background-modifier-border);
+  transition: background 0.1s ease;
+}
+
+.super-tutor-resume-item:last-child {
+  border-bottom: none;
+}
+
+.super-tutor-resume-item:hover,
+.super-tutor-resume-item.selected {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-resume-item.current {
+  background: var(--background-secondary);
+  border-inline-start: 2px solid var(--interactive-accent);
+  padding-inline-start: 10px;
+}
+
+.super-tutor-resume-item-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.super-tutor-resume-item-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-resume-item.current .super-tutor-resume-item-icon {
+  color: var(--interactive-accent);
+}
+
+.super-tutor-resume-item-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.super-tutor-resume-item-title {
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: 500;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.super-tutor-resume-item-date {
+  font-size: calc(11 * var(--super-tutor-font-px));
+  color: var(--text-faint);
+  margin-top: 2px;
+}
+
+/* Scrollbar */
+.super-tutor-resume-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.super-tutor-resume-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.super-tutor-resume-list::-webkit-scrollbar-thumb {
+  background: var(--background-modifier-border);
+  border-radius: 3px;
+}

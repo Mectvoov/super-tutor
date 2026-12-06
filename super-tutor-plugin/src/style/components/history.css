@@ -1,0 +1,1330 @@
+.super-tutor-history-container,
+.super-tutor-nav-dropup-container {
+  position: static;
+}
+
+/*
+ * One icon system for every sidebar row: leading glyphs sit in an icon-size slot at the
+ * inline inset, so labels after them share one x; trailing controls are action-size
+ * boxes whose inline end is the inset, so they line up with the section header buttons.
+ * The compact drop-up shares it for its section headers and project rows.
+ */
+.super-tutor-session-sidebar,
+.super-tutor-history-menu {
+  --super-tutor-session-icon-size: 14px;
+  --super-tutor-session-icon-gap: 8px;
+  --super-tutor-session-action-size: 24px;
+  --super-tutor-session-action-gap: 4px;
+  --super-tutor-session-inline-inset: 12px;
+}
+
+.super-tutor-session-sidebar {
+  display: none;
+  flex: 0 0 var(--super-tutor-session-sidebar-width, 240px);
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.super-tutor-session-resizer {
+  position: relative;
+  display: none;
+  flex: 0 0 5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.super-tutor-session-resizer::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 2px;
+  width: 1px;
+  background: transparent;
+  content: "";
+  transition: background 0.15s ease;
+}
+
+.super-tutor-session-resizer:hover::after,
+.super-tutor-session-resizer:focus-visible::after,
+.super-tutor-resizing-session-sidebar .super-tutor-session-resizer::after {
+  background: var(--interactive-accent);
+}
+
+.super-tutor-resizing-session-sidebar,
+.super-tutor-resizing-session-sidebar * {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.super-tutor-wide-session-layout .super-tutor-session-sidebar {
+  display: flex;
+}
+
+.super-tutor-wide-session-layout .super-tutor-session-resizer {
+  display: block;
+}
+
+.super-tutor-wide-session-layout .super-tutor-view-input-nav-row {
+  display: none;
+}
+
+.super-tutor-sidebar-surface-track {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.super-tutor-session-surface {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The list host under the column's navigation: it takes the remaining height, as the list did before it. */
+.super-tutor-session-surface-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.super-tutor-session-new-control,
+.super-tutor-session-search-control,
+.super-tutor-session-archive-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin: 1px 0;
+  padding: 8px var(--super-tutor-session-inline-inset);
+  color: var(--text-muted);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.super-tutor-session-new-control:hover,
+.super-tutor-session-new-control:focus-visible,
+.super-tutor-session-search-control:hover,
+.super-tutor-session-search-control:focus-visible,
+.super-tutor-session-archive-control:hover,
+.super-tutor-session-archive-control:focus-visible {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.super-tutor-session-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin: 1px 0;
+  padding: 6px var(--super-tutor-session-inline-inset);
+  border-radius: 6px;
+  color: var(--text-muted);
+}
+
+.super-tutor-session-archive-control {
+  margin-bottom: 12px;
+}
+
+.super-tutor-session-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: calc(13 * var(--super-tutor-font-px));
+  box-shadow: none;
+}
+
+.super-tutor-session-search-input:hover,
+.super-tutor-session-search-input:focus {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.super-tutor-session-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.super-tutor-session-new-icon,
+.super-tutor-session-nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 var(--super-tutor-session-icon-size, 16px);
+}
+
+.super-tutor-session-new-icon svg,
+.super-tutor-session-nav-icon svg {
+  width: var(--super-tutor-session-icon-size, 16px);
+  height: var(--super-tutor-session-icon-size, 16px);
+}
+
+.super-tutor-session-sidebar .super-tutor-history-header,
+.super-tutor-history-menu .super-tutor-session-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-inline: var(--super-tutor-session-inline-inset);
+  border-bottom: none;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-section--sessions:not(:first-child) {
+  margin-top: 4px;
+}
+
+.super-tutor-session-sidebar .super-tutor-session-section-header {
+  flex-shrink: 0;
+  min-height: 40px;
+}
+
+.super-tutor-history-menu .super-tutor-session-section-header {
+  min-height: 32px;
+  padding-block: 0;
+}
+
+/*
+ * Native buttons in the sidebar and drop-up sections take the look of the header or row they sit in. Obsidian
+ * restores button chrome on these states, so the reset covers them; each control sets its
+ * own box below.
+ */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) :is(
+  .super-tutor-history-section-toggle,
+  .super-tutor-session-header-btn,
+  .super-tutor-session-group-toggle,
+  .super-tutor-session-group-menu-action,
+  .super-tutor-session-group-new-action
+),
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) :is(
+  .super-tutor-history-section-toggle,
+  .super-tutor-session-header-btn,
+  .super-tutor-session-group-toggle,
+  .super-tutor-session-group-menu-action,
+  .super-tutor-session-group-new-action
+):is(:hover, :focus, :focus-visible, :active, .mobile-tap) {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) :is(
+  .super-tutor-history-section-toggle,
+  .super-tutor-session-header-btn,
+  .super-tutor-session-group-toggle,
+  .super-tutor-session-group-menu-action,
+  .super-tutor-session-group-new-action
+):focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+/* A section header's label is a native toggle that collapses the section. */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-history-section-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-start;
+  align-self: stretch;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  text-transform: inherit;
+}
+
+.super-tutor-session-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--super-tutor-session-action-gap);
+  margin-inline-start: auto;
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-header-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--super-tutor-session-action-size);
+  height: var(--super-tutor-session-action-size);
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.super-tutor-session-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--super-tutor-session-action-size);
+  height: var(--super-tutor-session-action-size);
+  color: var(--text-faint);
+  transition: color 0.15s ease;
+}
+
+.super-tutor-session-header-btn:hover .super-tutor-session-header-icon,
+.super-tutor-session-header-btn:focus-visible .super-tutor-session-header-icon {
+  color: var(--text-normal);
+}
+
+.super-tutor-session-header-icon svg {
+  width: var(--super-tutor-session-icon-size);
+  height: var(--super-tutor-session-icon-size);
+}
+
+.super-tutor-session-sidebar .super-tutor-history-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  max-height: none;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-section--pinned {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  max-height: 50%;
+  min-height: 0;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-section--pinned
+  .super-tutor-history-section-items {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+/*
+ * Session drag and drop: a temporary Pinned header while nothing is pinned, and the hovered
+ * drop target. The highlight paints only background and an inset ring, so hovering never
+ * changes layout.
+ */
+.super-tutor-session-sidebar .super-tutor-session-pinned-drop-zone {
+  flex: 0 0 auto;
+}
+
+.super-tutor-session-sidebar .super-tutor-session-pinned-drop-zone[hidden] {
+  display: none;
+}
+
+/* One ring per destination, on its header: a project's row, or the Pinned/Sessions header. */
+.super-tutor-session-sidebar .super-tutor-session-group-header.super-tutor-session-drop-target--active,
+.super-tutor-session-sidebar .super-tutor-session-drop-target--active > .super-tutor-session-section-header {
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  box-shadow: inset 0 0 0 1px var(--interactive-accent);
+}
+
+/* A lifted project keeps its own hovered look. */
+.super-tutor-session-sidebar .super-tutor-live-sorting > .super-tutor-session-group-header.super-tutor-live-sort-lifted {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-session-sidebar .super-tutor-history-section--sessions,
+.super-tutor-session-sidebar .super-tutor-history-section--archived {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/*
+ * Projects and the session list split the height left under Pinned with no fixed share:
+ * each starts from an equal share and stops at its content, so space one does not need
+ * goes to the other, and each scrolls only when both overflow.
+ */
+.super-tutor-session-sidebar :is(
+  .super-tutor-history-section--projects,
+  .super-tutor-history-section--sessions,
+  .super-tutor-history-section--archived
+) {
+  flex: 1 1 0;
+  max-height: max-content;
+}
+
+.super-tutor-session-sidebar .super-tutor-session-list-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+.super-tutor-session-group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 12px;
+  color: var(--text-faint);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.super-tutor-session-group-header:hover,
+.super-tutor-session-group-header:focus-visible {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-session-group-icon {
+  display: flex;
+  flex: 0 0 14px;
+  align-items: center;
+  justify-content: center;
+}
+
+.super-tutor-session-group-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* A chosen project icon does not open with its group, so a collapsed group dims it. */
+.super-tutor-session-group-toggle[aria-expanded="false"] .super-tutor-session-group-icon--custom {
+  opacity: 0.6;
+}
+
+.super-tutor-session-group-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.super-tutor-session-group-header--attention .super-tutor-session-group-label {
+  color: var(--text-normal);
+  animation: attention-title-pulse 1.6s ease-in-out infinite;
+}
+
+.super-tutor-session-group-status {
+  flex-shrink: 0;
+  font-size: calc(10 * var(--super-tutor-font-px));
+  font-weight: 400;
+}
+
+.super-tutor-session-group-running-indicator,
+.super-tutor-session-running-indicator {
+  display: none;
+  flex: 0 0 14px;
+  align-items: center;
+  justify-content: center;
+  color: var(--interactive-accent);
+}
+
+.super-tutor-session-group-running-indicator--visible,
+.super-tutor-session-running-indicator {
+  display: flex;
+}
+
+.super-tutor-session-group-running-indicator svg,
+.super-tutor-session-running-indicator svg {
+  width: 14px;
+  height: 14px;
+  animation: super-tutor-spin 1s linear infinite;
+  stroke-width: 2.5;
+}
+
+.super-tutor-session-status-indicator {
+  display: flex;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+}
+
+.super-tutor-session-group-status-indicator {
+  display: none;
+}
+
+.super-tutor-session-group-status-indicator--visible {
+  display: flex;
+}
+
+.super-tutor-session-status-indicator svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+}
+
+.super-tutor-session-status-indicator--action-required {
+  color: var(--color-orange);
+}
+
+.super-tutor-session-status-indicator--error {
+  color: var(--text-error);
+}
+
+/* Pulses with the title it marks, in the same color. */
+.super-tutor-session-status-indicator--unread {
+  color: var(--text-normal);
+  animation: attention-title-pulse 1.6s ease-in-out infinite;
+}
+
+.super-tutor-session-status-indicator--unread::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+  content: "";
+}
+
+.super-tutor-session-group-body--collapsed {
+  display: none;
+}
+
+.super-tutor-session-group-header--missing .super-tutor-session-group-icon,
+.super-tutor-session-group-header--missing .super-tutor-session-group-label,
+.super-tutor-session-group-header--missing .super-tutor-session-group-status {
+  color: var(--text-error);
+}
+
+/*
+ * Sidebar and drop-up group rows (projects, linked content, unlinked, missing). Leading icons take
+ * the icon slot; the gap between trailing controls matches the section header actions.
+ */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header {
+  gap: var(--super-tutor-session-action-gap);
+  padding-inline: var(--super-tutor-session-inline-inset);
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-icon {
+  flex-basis: var(--super-tutor-session-icon-size);
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header > .super-tutor-session-group-icon {
+  margin-inline-end: calc(var(--super-tutor-session-icon-gap) - var(--super-tutor-session-action-gap));
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-icon svg {
+  width: var(--super-tutor-session-icon-size);
+  height: var(--super-tutor-session-icon-size);
+}
+
+/*
+ * Group row actions mirror the section header buttons. Hidden actions keep their space and
+ * stay focusable, so revealing them never reflows the row; the negative block margin
+ * keeps a 24px box from growing a 17px-line row.
+ */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header :is(.super-tutor-session-group-menu-action, .super-tutor-session-group-new-action) {
+  display: flex;
+  flex: 0 0 var(--super-tutor-session-action-size);
+  align-items: center;
+  justify-content: center;
+  width: var(--super-tutor-session-action-size);
+  height: var(--super-tutor-session-action-size);
+  margin: -4px 0;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--text-faint);
+  opacity: 0;
+  transition: color 0.15s ease;
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header:is(:hover, :focus-within) :is(.super-tutor-session-group-menu-action, .super-tutor-session-group-new-action) {
+  opacity: 1;
+}
+
+/* A collapsed group's status indicator holds the far end; its row's actions reveal to its left. */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header > :is(.super-tutor-session-group-running-indicator, .super-tutor-session-group-status-indicator) {
+  order: 1;
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header :is(.super-tutor-session-group-menu-action, .super-tutor-session-group-new-action):is(:hover, :focus-visible) {
+  color: var(--text-normal);
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header :is(.super-tutor-session-group-menu-action, .super-tutor-session-group-new-action) svg {
+  width: var(--super-tutor-session-icon-size);
+  height: var(--super-tutor-session-icon-size);
+  color: inherit;
+  transition: none;
+}
+
+/* Status indicators take a trailing action slot, so they share the header button column. */
+.super-tutor-session-sidebar :is(
+  .super-tutor-session-status-indicator,
+  .super-tutor-session-running-indicator,
+  .super-tutor-session-group-running-indicator
+) {
+  flex: 0 0 var(--super-tutor-session-action-size);
+  width: var(--super-tutor-session-action-size);
+  height: var(--super-tutor-session-action-size);
+  margin: -4px 0;
+}
+
+.super-tutor-session-sidebar :is(
+  .super-tutor-session-status-indicator,
+  .super-tutor-session-running-indicator,
+  .super-tutor-session-group-running-indicator
+) svg {
+  width: var(--super-tutor-session-icon-size);
+  height: var(--super-tutor-session-icon-size);
+  stroke-width: 2;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item {
+  position: relative;
+  gap: var(--super-tutor-session-action-gap);
+  padding-inline: var(--super-tutor-session-inline-inset);
+  border-bottom: none;
+  border-radius: 6px;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item-icon {
+  display: none;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item-title {
+  color: var(--text-muted);
+}
+
+/*
+ * Whole-pixel line boxes keep every row on whole-pixel offsets; fractional rows (13px at
+ * Obsidian's 1.3 line height) make hover backgrounds and the gaps between them shift by a
+ * pixel from row to row.
+ */
+.super-tutor-session-sidebar .super-tutor-history-item-title,
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-label {
+  line-height: calc(17 * var(--super-tutor-font-px));
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item.active,
+.super-tutor-session-sidebar .super-tutor-history-item.open {
+  padding-inline-start: 12px;
+  background: transparent;
+  border-inline-start: none;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item.active {
+  background: var(--super-tutor-session-background-active, var(--nav-item-background-active));
+}
+
+.super-tutor-session-sidebar .super-tutor-session-recency-divider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--super-tutor-session-action-gap);
+  padding: 8px var(--super-tutor-session-inline-inset) 2px;
+  color: var(--text-faint);
+  font-size: calc(12 * var(--super-tutor-font-px));
+}
+
+/* Stays focusable while visually quiet; Obsidian restores native chrome on interaction states. */
+.super-tutor-session-recency-divider-action,
+.super-tutor-session-recency-divider-action:hover,
+.super-tutor-session-recency-divider-action:active,
+.super-tutor-session-recency-divider-action:focus,
+.super-tutor-session-recency-divider-action:focus-visible {
+  display: flex;
+  flex: 0 0 var(--super-tutor-session-action-size);
+  width: var(--super-tutor-session-action-size);
+  height: var(--super-tutor-session-action-size);
+  align-items: center;
+  justify-content: center;
+  /* Keeps the divider's height: the box overhangs its padding instead of growing it. */
+  margin: -3px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+.super-tutor-session-recency-divider-action {
+  opacity: 0;
+}
+
+.super-tutor-session-recency-divider:hover .super-tutor-session-recency-divider-action,
+.super-tutor-session-recency-divider-action:focus-visible {
+  opacity: 1;
+}
+
+.super-tutor-session-recency-divider-action:hover,
+.super-tutor-session-recency-divider-action:focus-visible {
+  color: var(--text-normal);
+}
+
+.super-tutor-session-recency-divider-action:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.super-tutor-session-recency-divider-action svg {
+  width: var(--super-tutor-session-icon-size);
+  height: var(--super-tutor-session-icon-size);
+}
+
+/* Grouped sessions start at their group's label. */
+.super-tutor-session-sidebar .super-tutor-session-group-body .super-tutor-history-item {
+  padding-inline-start: calc(
+    var(--super-tutor-session-inline-inset) + var(--super-tutor-session-icon-size) + var(--super-tutor-session-icon-gap)
+  );
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item.active:hover,
+.super-tutor-session-sidebar .super-tutor-history-item.open:hover {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item.active .super-tutor-history-item-title {
+  color: var(--text-normal);
+}
+
+.super-tutor-session-sidebar
+  .super-tutor-history-item.super-tutor-history-item--attention
+  .super-tutor-history-item-title {
+  color: var(--text-normal);
+  animation: attention-title-pulse 1.6s ease-in-out infinite;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item-actions {
+  display: none;
+  flex-shrink: 0;
+  gap: var(--super-tutor-session-action-gap);
+  margin: -4px 0;
+}
+
+/* A session another session started leads its title with its kind: an agent session or a fork. */
+.super-tutor-history-item-lineage {
+  display: inline-flex;
+  margin-inline-end: 6px;
+  color: var(--text-faint);
+  vertical-align: -1px;
+}
+
+.super-tutor-history-item-lineage svg {
+  width: 12px;
+  height: 12px;
+}
+
+/*
+ * Sessions folded under the session that started them: a quiet native disclosure button over their rows. Obsidian
+ * restores button chrome on interaction states, so the reset covers them.
+ */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-children-toggle,
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-children-toggle:is(:hover, :focus, :focus-visible, :active, .mobile-tap) {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-children-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  padding: 0 12px 0 14px;
+  border-radius: 6px;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  font-weight: 400;
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-children-toggle:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-children-toggle:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.super-tutor-session-children-sign {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.super-tutor-session-children-sign svg {
+  width: 12px;
+  height: 12px;
+}
+
+.super-tutor-session-children-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A guide line ties the folded rows to their toggle's chevron. */
+.super-tutor-session-children {
+  position: relative;
+}
+
+.super-tutor-session-children::before {
+  position: absolute;
+  inset-block: 2px 4px;
+  inset-inline-start: 21px;
+  border-inline-start: 1px solid var(--background-modifier-border);
+  content: "";
+}
+
+.super-tutor-session-children .super-tutor-history-item-title {
+  color: var(--text-faint);
+}
+
+/* The persistent sidebar aligns the fold with its row inset, one step further inside a group. */
+.super-tutor-session-sidebar .super-tutor-session-children-toggle {
+  padding-inline: calc(var(--super-tutor-session-inline-inset) + 2px) var(--super-tutor-session-inline-inset);
+}
+
+.super-tutor-session-sidebar .super-tutor-session-children::before {
+  inset-inline-start: calc(var(--super-tutor-session-inline-inset) + 7px);
+}
+
+.super-tutor-session-sidebar .super-tutor-session-children .super-tutor-history-item {
+  padding-inline-start: calc(var(--super-tutor-session-inline-inset) + 18px);
+}
+
+.super-tutor-session-sidebar .super-tutor-session-group-body .super-tutor-session-children-toggle {
+  padding-inline-start: calc(
+    var(--super-tutor-session-inline-inset) + var(--super-tutor-session-icon-size) + var(--super-tutor-session-icon-gap) + 2px
+  );
+}
+
+.super-tutor-session-sidebar .super-tutor-session-group-body .super-tutor-session-children::before {
+  inset-inline-start: calc(
+    var(--super-tutor-session-inline-inset) + var(--super-tutor-session-icon-size) + var(--super-tutor-session-icon-gap) + 7px
+  );
+}
+
+.super-tutor-session-sidebar .super-tutor-session-group-body .super-tutor-session-children .super-tutor-history-item {
+  padding-inline-start: calc(
+    var(--super-tutor-session-inline-inset) + var(--super-tutor-session-icon-size) + var(--super-tutor-session-icon-gap) + 18px
+  );
+}
+
+.super-tutor-session-metadata-popover {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: min(280px, calc(100vw - 24px));
+  padding: 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background-color: #fff;
+  background-image: linear-gradient(var(--background-primary), var(--background-primary));
+  box-shadow: var(--shadow-s);
+}
+
+body.theme-dark .super-tutor-session-metadata-popover {
+  background-color: #1e1e1e;
+}
+
+.super-tutor-session-metadata-row {
+  display: grid;
+  grid-template-columns: 16px max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  color: var(--text-normal);
+  font-size: calc(13 * var(--super-tutor-font-px));
+}
+
+.super-tutor-session-metadata-row--provider {
+  grid-template-columns: 16px minmax(0, 1fr);
+}
+
+.super-tutor-session-metadata-row--unlabeled {
+  grid-template-columns: 16px minmax(0, 1fr);
+}
+
+.super-tutor-session-metadata-row--provider-no-icon {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.super-tutor-session-metadata-provider-icon {
+  color: var(--text-muted);
+}
+
+.super-tutor-session-metadata-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.super-tutor-session-metadata-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-session-metadata-label {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.super-tutor-session-metadata-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.super-tutor-session-metadata-value--content {
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-overflow: clip;
+  scrollbar-width: none;
+}
+
+.super-tutor-session-metadata-value--content::-webkit-scrollbar {
+  display: none;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item:hover .super-tutor-history-item-actions,
+.super-tutor-session-sidebar .super-tutor-history-item:focus-within .super-tutor-history-item-actions {
+  display: flex;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item-actions .super-tutor-action-btn {
+  display: flex;
+  flex: 0 0 var(--super-tutor-session-action-size);
+  align-items: center;
+  justify-content: center;
+  width: var(--super-tutor-session-action-size);
+  min-width: 0;
+  height: var(--super-tutor-session-action-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item-actions .super-tutor-action-btn svg {
+  width: var(--super-tutor-session-icon-size);
+  height: var(--super-tutor-session-icon-size);
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item-actions .super-tutor-action-btn:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item-actions .super-tutor-action-btn:hover,
+.super-tutor-session-sidebar .super-tutor-history-item-actions .super-tutor-action-btn:focus-visible {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+.super-tutor-session-sidebar .super-tutor-history-item-actions .super-tutor-delete-btn:hover,
+.super-tutor-session-sidebar .super-tutor-history-item-actions .super-tutor-delete-btn:focus-visible {
+  color: var(--color-red);
+}
+
+.super-tutor-session-sidebar .super-tutor-archive-btn:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.super-tutor-history-item--noninteractive .super-tutor-history-item-content {
+  cursor: default;
+}
+
+/*
+ * The drop-up's search bar stays above its scrolling list: the field fills the row, followed by
+ * clear (while there is a query) and the archive toggle as header-style icon buttons.
+ */
+.super-tutor-history-search-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--super-tutor-session-action-gap);
+  padding-inline-end: 6px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-history-search-bar .super-tutor-session-search-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-block: 8px;
+}
+
+.super-tutor-history-search-bar .super-tutor-history-search-clear[hidden] {
+  display: none;
+}
+
+.super-tutor-history-menu-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The row Enter opens from the search field. */
+.super-tutor-history-menu .super-tutor-history-item.super-tutor-history-item--keyboard-active {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-history-menu .super-tutor-history-item--keyboard-active .super-tutor-history-item-actions {
+  opacity: 1;
+}
+
+/* Single-pane dropup shell (opens upward since it's at bottom of view) */
+.super-tutor-nav-dropup-menu {
+  display: none;
+  position: absolute;
+  bottom: 100%;
+  margin-bottom: 4px;
+  /* Backdrop blur can corrupt translucent Obsidian windows on macOS. */
+  background-color: #fff;
+  background-image: linear-gradient(var(--background-secondary), var(--background-secondary));
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  z-index: 1000;
+  max-height: 400px;
+  overflow: hidden;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+}
+
+body.theme-dark .super-tutor-nav-dropup-menu {
+  background-color: #1e1e1e;
+}
+
+.super-tutor-nav-dropup-menu.visible {
+  display: block;
+}
+
+/*
+ * The history drop-up grows to 60% of the view (measured when it opens) and scrolls its
+ * projects and sessions as one list.
+ */
+.super-tutor-history-menu.visible {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--super-tutor-history-menu-max-height, 400px);
+}
+
+.super-tutor-history-menu .super-tutor-history-list {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+}
+
+/*
+ * Drop-up project rows take the drop-up's session row look (padding, title type, 16px icon,
+ * divider), so its list reads as one design; the sidebar keeps its compact rows. Members keep
+ * the session row inset, and the empty hint starts at the project label, where titles do.
+ */
+.super-tutor-history-menu {
+  --super-tutor-history-menu-label-start: calc(12px + 16px + 10px);
+}
+
+.super-tutor-history-menu .super-tutor-session-group-header.super-tutor-session-group-header--project {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  border-radius: 0;
+  color: var(--text-normal);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: 500;
+}
+
+.super-tutor-history-menu .super-tutor-session-group-header--project .super-tutor-session-group-toggle {
+  gap: 10px;
+}
+
+.super-tutor-history-menu .super-tutor-session-group-header--project .super-tutor-session-group-icon {
+  flex-basis: 16px;
+  color: var(--text-muted);
+}
+
+.super-tutor-history-menu .super-tutor-session-group-header--project .super-tutor-session-group-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* A project's last member still divides it from the next project row. */
+.super-tutor-history-menu .super-tutor-session-group-body .super-tutor-history-item:last-child {
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-history-menu .super-tutor-session-project-empty.super-tutor-session-project-empty {
+  padding-inline-start: var(--super-tutor-history-menu-label-start);
+}
+
+.super-tutor-history-menu .super-tutor-history-section--sessions:not(:first-child) {
+  margin-top: 4px;
+}
+
+.super-tutor-history-header {
+  padding: 8px 12px;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-history-list {
+  max-height: 350px;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+.super-tutor-history-empty {
+  padding: 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: calc(13 * var(--super-tutor-font-px));
+}
+
+.super-tutor-history-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  transition: background 0.15s ease;
+}
+
+.super-tutor-history-item-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.super-tutor-history-item-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-history-item:last-child {
+  border-bottom: none;
+}
+
+.super-tutor-history-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-history-item.super-tutor-history-item--selected,
+.super-tutor-session-sidebar .super-tutor-history-item.super-tutor-history-item--selected {
+  background: var(--background-modifier-active-hover, var(--background-modifier-hover));
+  box-shadow: inset 0 0 0 1px var(--interactive-accent);
+}
+
+.super-tutor-history-item-selected-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.super-tutor-history-item.active,
+.super-tutor-history-item.open {
+  background: var(--background-modifier-hover);
+  border-inline-start: 2px solid var(--interactive-accent);
+  padding-inline-start: 10px;
+}
+
+.super-tutor-history-item.active:hover,
+.super-tutor-history-item.open:hover {
+  background: var(--background-modifier-active-hover, var(--background-modifier-hover));
+}
+
+.super-tutor-history-item.active .super-tutor-history-item-icon,
+.super-tutor-history-item.open .super-tutor-history-item-icon {
+  color: var(--interactive-accent);
+}
+
+.super-tutor-history-item.active .super-tutor-history-item-content {
+  cursor: default;
+}
+
+.super-tutor-history-item.open .super-tutor-history-item-date {
+  color: var(--text-muted);
+}
+
+.super-tutor-history-item.running .super-tutor-history-item-icon {
+  color: var(--interactive-accent);
+}
+
+.super-tutor-history-item.running .super-tutor-history-item-icon svg {
+  animation: super-tutor-spin 1s linear infinite;
+}
+
+.super-tutor-history-item.running .super-tutor-history-item-date {
+  color: var(--interactive-accent);
+  font-weight: 500;
+}
+
+.super-tutor-history-item-content {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.super-tutor-history-item-title {
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: 500;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.super-tutor-history-item-date {
+  font-size: calc(11 * var(--super-tutor-font-px));
+  color: var(--text-faint);
+  margin-top: 2px;
+}
+
+.super-tutor-history-item-actions {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: 8px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.super-tutor-history-item:hover .super-tutor-history-item-actions,
+.super-tutor-history-item:focus-within .super-tutor-history-item-actions {
+  opacity: 1;
+}
+
+.super-tutor-action-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.super-tutor-action-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.super-tutor-action-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-delete-btn:hover {
+  color: var(--color-red);
+}
+
+.super-tutor-open-new-tab-btn:hover {
+  color: var(--interactive-accent);
+}
+
+.super-tutor-history-menu .super-tutor-history-item-actions .super-tutor-action-btn {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  transition: color 0.15s ease;
+}
+
+.super-tutor-history-menu .super-tutor-history-item-actions .super-tutor-action-btn:hover,
+.super-tutor-history-menu .super-tutor-history-item-actions .super-tutor-action-btn:focus-visible {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+.super-tutor-rename-input {
+  width: 100%;
+  padding: 2px 4px;
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: 500;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.super-tutor-rename-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--interactive-accent-hover);
+}
+
+/* Loading indicator for title generation */
+.super-tutor-action-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: super-tutor-spin 1s linear infinite;
+  opacity: 0.6;
+  cursor: default;
+}
+
+.super-tutor-history-load-more {
+  width: calc(100% - 16px);
+  margin: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.super-tutor-history-load-more:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/*
+ * Touch has no hover: row, group, and divider actions that reveal on hover stay visible on
+ * mobile, in the sidebar and the drop-up.
+ */
+body.is-mobile .super-tutor-history-item-actions,
+body.is-mobile .super-tutor-session-recency-divider-action,
+body.is-mobile :is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header :is(.super-tutor-session-group-menu-action, .super-tutor-session-group-new-action) {
+  opacity: 1;
+}
+
+body.is-mobile .super-tutor-session-sidebar .super-tutor-history-item-actions {
+  display: flex;
+}

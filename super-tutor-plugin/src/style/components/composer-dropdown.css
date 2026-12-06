@@ -1,0 +1,121 @@
+.super-tutor-composer-dropdown {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  z-index: 1000;
+  max-height: 300px;
+  margin-bottom: 4px;
+  overflow-y: auto;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 20%);
+}
+
+.super-tutor-composer-dropdown.is-visible {
+  display: block;
+}
+
+.super-tutor-composer-dropdown--fixed {
+  position: fixed;
+  top: var(--super-tutor-fixed-dropdown-top);
+  right: auto;
+  bottom: var(--super-tutor-fixed-dropdown-bottom);
+  left: var(--super-tutor-fixed-dropdown-left);
+  z-index: 10001;
+  box-sizing: border-box;
+  width: var(--super-tutor-fixed-dropdown-width);
+  max-height: var(--super-tutor-fixed-dropdown-max-height);
+  margin-bottom: 0;
+}
+
+.super-tutor-composer-dropdown-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 34px;
+  padding: 7px 10px;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.super-tutor-composer-dropdown-item:hover,
+.super-tutor-composer-dropdown-item.is-selected {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-composer-dropdown-item[aria-disabled="true"] {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.super-tutor-composer-dropdown-item[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
+.super-tutor-composer-dropdown-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.super-tutor-composer-dropdown-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-composer-dropdown-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.super-tutor-composer-dropdown-label,
+.super-tutor-composer-dropdown-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.super-tutor-composer-dropdown-label {
+  font-size: calc(13 * var(--super-tutor-font-px));
+}
+
+.super-tutor-composer-dropdown-match {
+  background: none;
+  color: var(--text-accent);
+  font-weight: var(--font-semibold);
+}
+
+.super-tutor-composer-dropdown-label-note {
+  color: var(--text-muted);
+}
+
+.super-tutor-composer-dropdown-detail {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: calc(11 * var(--super-tutor-font-px));
+}
+
+.super-tutor-composer-dropdown-item.is-loading,
+.super-tutor-composer-dropdown-item.is-empty,
+.super-tutor-composer-dropdown-item.is-error {
+  justify-content: center;
+  padding: 12px;
+  text-align: center;
+}
+
+.super-tutor-composer-dropdown::-webkit-scrollbar {
+  width: 6px;
+}
+
+.super-tutor-composer-dropdown::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.super-tutor-composer-dropdown::-webkit-scrollbar-thumb {
+  background: var(--background-modifier-border);
+  border-radius: 3px;
+}

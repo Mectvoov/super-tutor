@@ -1,0 +1,248 @@
+.super-tutor-tab-bar-container {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  /* Separates the tabs from the action group (Undo, New tab, New, History) when they fill the row. */
+  margin-inline-end: 16px;
+}
+
+.super-tutor-tab-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.super-tutor-tab-badges::-webkit-scrollbar {
+  display: none;
+}
+
+/* Retain button specificity to override Obsidian's native control chrome. */
+button.super-tutor-tab-badge {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  border: 2px solid var(--background-modifier-border);
+  font-family: inherit;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-muted);
+  background: var(--background-primary);
+  box-shadow: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+button.super-tutor-tab-badge-expanded {
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  width: auto;
+  padding: 0 8px;
+}
+
+button.super-tutor-tab-badge:hover,
+button.super-tutor-tab-badge:active {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  box-shadow: none;
+}
+
+button.super-tutor-tab-badge:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+button.super-tutor-tab-badge-active {
+  border-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+
+button.super-tutor-tab-badge-streaming {
+  border-color: var(--text-normal);
+}
+
+body.theme-light button.super-tutor-tab-badge-streaming {
+  border-color: #000;
+}
+
+body.theme-dark button.super-tutor-tab-badge-streaming {
+  border-color: #fff;
+}
+
+button.super-tutor-tab-badge-review {
+  border-color: var(--color-green);
+}
+
+button.super-tutor-tab-badge-review-error {
+  border-color: var(--text-error);
+}
+
+button.super-tutor-tab-badge-action-required {
+  border-color: var(--color-orange);
+}
+
+/* A dragged badge covers the badges sliding under it; stays opaque when translucent themes clear the primary background. */
+.super-tutor-tab-badges.super-tutor-live-sorting > button.super-tutor-tab-badge.super-tutor-live-sort-lifted {
+  background-color: var(--background-secondary);
+  background-image: linear-gradient(var(--background-primary), var(--background-primary));
+}
+
+/* The rename wrapper owns the surface; its embedded input stays transparent and borderless. */
+.super-tutor-tab-label-editor {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: 12em;
+  height: 24px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  border: 2px solid var(--interactive-accent);
+  background: var(--background-primary);
+}
+
+.super-tutor-tab-label-editor input.super-tutor-tab-label-input,
+.super-tutor-tab-label-editor input.super-tutor-tab-label-input:hover,
+.super-tutor-tab-label-editor input.super-tutor-tab-label-input:focus,
+.super-tutor-tab-label-editor input.super-tutor-tab-label-input:focus-visible {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  font-weight: 500;
+  color: var(--text-normal);
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.super-tutor-tab-content-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.super-tutor-tab-content {
+  position: relative; /* For scroll-to-bottom button positioning */
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Undo for an accidental close: borderless and badge-sized; its fill is the countdown and drains left over a faint track. */
+button.super-tutor-tab-undo-close {
+  --super-tutor-tab-undo-fill: var(--background-modifier-border);
+
+  appearance: none;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: 24px;
+  min-height: 24px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: calc(12 * var(--super-tutor-font-px));
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--text-muted);
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+  overflow: hidden;
+  transition: color 0.15s ease;
+}
+
+button.super-tutor-tab-undo-close:hover,
+button.super-tutor-tab-undo-close:active {
+  --super-tutor-tab-undo-fill: var(--background-modifier-border-hover);
+
+  border: 0;
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  box-shadow: none;
+}
+
+button.super-tutor-tab-undo-close:focus-visible {
+  border: 0;
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.super-tutor-tab-undo-close::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--super-tutor-tab-undo-fill);
+  transform-origin: left center;
+  transition: background 0.15s ease;
+  animation: super-tutor-tab-undo-countdown var(--super-tutor-tab-undo-duration, 8s) linear forwards;
+}
+
+.super-tutor-tab-undo-close.is-paused::before {
+  animation-play-state: paused;
+}
+
+@keyframes super-tutor-tab-undo-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.super-tutor-tab-undo-close-icon {
+  display: flex;
+}
+
+.super-tutor-tab-undo-close-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Without motion the fill stays whole; the pill still leaves on time. */
+@media (prefers-reduced-motion: reduce) {
+  .super-tutor-tab-undo-close::before {
+    animation: none;
+  }
+}

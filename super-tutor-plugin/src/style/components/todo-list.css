@@ -1,0 +1,48 @@
+.super-tutor-todo-list-container .super-tutor-todo-item {
+  display: flex;
+  align-items: flex-start;
+  padding: 1px 0;
+}
+
+.super-tutor-todo-list-container .super-tutor-todo-status-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.super-tutor-todo-list-container .super-tutor-todo-status-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.super-tutor-todo-list-container .super-tutor-todo-text {
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  line-height: 1.4;
+  flex: 1;
+  padding-left: 12px;
+}
+
+.super-tutor-todo-list-container .super-tutor-todo-pending .super-tutor-todo-status-icon {
+  color: var(--text-normal);
+}
+
+.super-tutor-todo-list-container .super-tutor-todo-in_progress .super-tutor-todo-status-icon {
+  color: var(--interactive-accent);
+}
+
+.super-tutor-todo-list-container :is(.super-tutor-todo-pending, .super-tutor-todo-in_progress) .super-tutor-todo-status-icon svg {
+  transform: scale(2);
+}
+
+.super-tutor-todo-list-container :is(.super-tutor-todo-pending, .super-tutor-todo-in_progress) .super-tutor-todo-text {
+  color: var(--text-normal);
+}
+
+.super-tutor-todo-list-container .super-tutor-todo-completed .super-tutor-todo-status-icon {
+  color: var(--color-green);
+}
+
+.super-tutor-todo-list-container .super-tutor-todo-completed .super-tutor-todo-text {
+  color: var(--text-muted);
+}

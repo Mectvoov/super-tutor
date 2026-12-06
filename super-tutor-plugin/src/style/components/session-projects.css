@@ -1,0 +1,55 @@
+/*
+ * The projects section above the sessions in the session sidebar scrolls its own rows.
+ * Its height is shared with the session list in history.css.
+ */
+.super-tutor-session-sidebar .super-tutor-history-section--projects {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.super-tutor-session-sidebar .super-tutor-session-project-items {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-project-empty {
+  /* The label lines up with project and session titles: inset, icon, gap. */
+  padding: 4px var(--super-tutor-session-inline-inset) 6px
+    calc(var(--super-tutor-session-inline-inset) + var(--super-tutor-session-icon-size) + var(--super-tutor-session-icon-gap));
+  color: var(--text-faint);
+  font-size: calc(12 * var(--super-tutor-font-px));
+}
+
+/*
+ * A project row's header holds native buttons (toggle, actions, New session), so the
+ * header itself is not interactive; the toggle fills it and owns focus, while the row
+ * owns hover like a session row. The toggle's padding is taken out of the row's inline
+ * start so its icon still sits at the sidebar inset.
+ */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header--project {
+  padding: 2px var(--super-tutor-session-inline-inset) 2px calc(var(--super-tutor-session-inline-inset) - 8px);
+  cursor: default;
+}
+
+/* The native button reset is shared with the other session-manager buttons in history.css. */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--super-tutor-session-icon-gap);
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+/* An inset ring, so the scrolling projects list cannot clip it. */
+:is(.super-tutor-session-sidebar, .super-tutor-history-menu) .super-tutor-session-group-header .super-tutor-session-group-toggle:focus-visible {
+  outline-offset: -2px;
+}

@@ -1,0 +1,165 @@
+# Super Tutor — Full DeepTutor v1.7.5 Integration Roadmap & Feature Tracking Matrix
+
+> **Strategy**: Complete functional integration of **all DeepTutor v1.7.5 capabilities** into the Obsidian desktop plugin [`super-tutor-plugin/`](file:///Users/mectvoov/Desktop/me/obsidian/ST/super-tutor-plugin) (TypeScript, MIT), preserving 100% of Super Tutor Phase A infrastructure (`core/`, `app/`, `features/`, `providers/`, 7 native AI providers, `.super-tutor/` storage) and avoiding unnecessary Python/Next.js/Electron server duplication. Heavy or non-JS capabilities use explicit, opt-in isolated sidecar/service adapters.  
+> **Evidence Base**: Reports 1–7 ([`DeepTutor_REA_Audit/`](file:///Users/mectvoov/Desktop/me/obsidian/ST/Super%20Tutor%20%E7%A9%B6%E6%8A%A5%E5%91%8A/DeepTutor_REA_Audit)).  
+> **Rule**: Build complete functional coverage first (Phases 1–8); consolidate and optimize afterward (Phase 9).
+
+---
+
+## 1. Cross-Phase Dependency Map
+
+```mermaid
+flowchart TD
+    P1["Phase 1: Functional Inventory & Tracking Matrix<br/>(COMPLETE)"]
+
+    subgraph P2["Phase 2: Agent, Provider & Runtime Capabilities"]
+        M2A["ModuleRegistry & Feature Activation<br/>(core/modules/)"]
+        M2B["CapabilityRegistry, LoopExtension & Private-Arg Guard<br/>(core/capabilities/)"]
+        M2C["CacheStablePromptAssembler & Context Compaction<br/>(core/prompt/, app/conversations/)"]
+        M2D["ProviderHealthTracker, Failover & Reasoning/Catalog<br/>(core/providers/, providers/)"]
+        M2E["Subagent Delegation & Partner Group Orchestration<br/>(core/agents/, app/agents/)"]
+    end
+
+    subgraph P3["Phase 3: Memory, Knowledge & RAG"]
+        M3A["ScopePolicy + VaultIndexService (BM25 + MetadataCache)<br/>(core/knowledge/, app/knowledge/)"]
+        M3B["Lazy pdfjs-dist Grounding & Visual SourceRef<br/>(app/knowledge/pdf/)"]
+        M3C["Hybrid Retrieval (RRF, Rewrite, Rerank, Graph Sidecar)<br/>(app/knowledge/rag/)"]
+        M3D["L1-L3 ULID-Footnote Markdown Memory + Consolidator + Undo<br/>(core/memory/, app/memory/)"]
+    end
+
+    subgraph P4["Phase 4: Learning Engine, Mastery, Assessment & Review"]
+        M4A["Goal/Curriculum Generator & Prerequisite DAG<br/>(core/learning/, app/learning/)"]
+        M4B["Deterministic Fraction Grader & Bounded Semantic Judge >=0.8<br/>(core/assessment/, app/learning/)"]
+        M4C["MasteryEngine, Gate Policy & Question Repair<br/>(core/learning/)"]
+        M4D["All 3 Preserved SRS Engines + Question Bank + Practice<br/>(Adaptive Exp, SM-2, Notes Flashcards + Compatibility Bridge)"]
+    end
+
+    subgraph P5["Phase 5: All 14 Learning Surfaces"]
+        M5A["Immersive Reading, Interactive Books, Notebooks, Co-Writer Bridge"]
+        M5B["Flashcards, Deep Questions, Deep Solve, Mimic, Learning Journal"]
+        M5C["Visualizers + Optional Sidecar Surfaces (Manim, Video Lesson, Audio Overview)"]
+    end
+
+    subgraph P6["Phase 6: Productivity, Collaboration & Platform"]
+        M6A["Calendar Projections, Task Board, Plans, Progress, Habits, Focus"]
+        M6B["Partner Groups, Optional IM Channel Bridge, Multi-User / Profiles, CLI/Plugin Ext"]
+        M6C["Settings Panels, Migration, Backup/Recovery, Security Sandbox, Diagnostics"]
+    end
+
+    P7["Phase 7: Cross-Module Integration & E2E Verification"]
+    P8["Phase 8: Functional Integration Baseline Declared"]
+    P9["Phase 9: Systematic Optimization & Consolidation"]
+
+    P1 --> M2A & M2B & M2C & M2D
+    M2A & M2B & M2D --> M2E
+    M2A & M2B & M2C --> M3A & M3D
+    M3A --> M3B --> M3C
+    M2B & M3A & M3B & M3D --> M4A & M4B
+    M4A & M4B --> M4C --> M4D
+    M3A & M3B & M4B & M4D --> M5A & M5B & M5C
+    M2A & M4D & M5A --> M6A
+    M2E & M2A --> M6B
+    M2A & M3D & M4D --> M6C
+    M5A & M5B & M5C & M6A & M6B & M6C --> P7 --> P8 --> P9
+```
+
+---
+
+## 2. Implementation Method Legend
+
+| Code | Method | Meaning |
+| :--- | :--- | :--- |
+| **REUSE** | Reuse existing Super Tutor | Leverage Phase A `super-tutor-plugin/` infrastructure directly. |
+| **NATIVE-TS** | Native TypeScript | Clean-room TypeScript implementation inside `src/core/` or `src/app/` (MIT-clean). |
+| **OBSIDIAN** | Obsidian-Native | Implemented directly over Obsidian `Vault`, `MetadataCache`, `Workspace`, `ItemView`, and `.super-tutor/`. |
+| **SIDECAR** | Optional Isolated Sidecar | Opt-in local authenticated HTTP/stdio service for heavy non-JS runtimes (Manim, Remotion, Docling/MinerU, LightRAG/GraphRAG, local CrossEncoder, IM gateways). |
+| **EXTERNAL** | External Service Integration | Direct HTTP/API/MCP connector to external tools (Kiwix, IMA, WeKnora, Tika, MarginNote, arXiv, Zotero, TTS APIs). |
+
+---
+
+## 3. Complete Feature Tracking Matrix (Domains A–I)
+
+### Domain A — Agent and AI Runtime (Phase 2)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Agent execution loops (turn lifecycle, streaming, cancel) | `deeptutor/agents/loop/agent_loop.py`, `packages/chat-engine/src/core/run-loop.ts` | `src/core/execution/` + `src/features/chat/` | **REUSE + NATIVE-TS** | Phase A `ChatExecutionCoordinator` | `INTEGRATED` (Phase A base) | 11,500+ Phase A tests | Add bounded exploration/settlement budgets & forced-turn-end card hook |
+| Multi-agent orchestration (`THINK`/`TOOL`/`FINISH` & specialized pipelines) | `deeptutor/runtime/agentic/loop.py`, `agents/{research,question,visualize}/` | `src/core/agents/MultiAgentOrchestrator.ts` | **NATIVE-TS** | `CapabilityRegistry`, `ProviderExecutionBackend` | `VERIFIED` (core loop & staged pipeline) | `MultiAgentOrchestrator.test.ts` (2/2 pass) | Wire into Phase 5 Research/Question/Visualize pipelines |
+| Capability & `LoopExtension` / `KnowledgeCapability` architecture | `deeptutor/capabilities/protocol.py`, `runtime/registry/capability_registry.py` | `src/core/capabilities/CapabilityRegistry.ts` + `ChatExecutionCoordinator.ts` | **NATIVE-TS** | `ModuleRegistry` | `VERIFIED` | `CapabilityRegistry.test.ts` + `ChatExecutionRuntimeIntegration.test.ts` | Wire concrete capabilities (Memory, Vault, Mastery) in Phases 3–4 |
+| Subagent delegation & direct handoff | `services/subagent/registry.py` (12 CLIs), `capabilities/{subagent,handoff}/` | `src/app/agents/SubagentDelegationService.ts` | **REUSE + NATIVE-TS** | `ProviderHealthTracker`, `SubagentExecutionPort` | `VERIFIED` (service & session binding) | `SubagentAndPartnerGroup.test.ts` (2/2 pass) | Bind `SubagentExecutionPort` to live provider pool & expose `consult_subagent` session tool |
+| Partner groups (multi-agent room + shared whiteboard) | `services/subagent/partner_group.py`, `services/partner_groups/memory.py` | `src/app/agents/PartnerGroupService.ts` | **NATIVE-TS** | `SubagentDelegationService` | `VERIFIED` (service & cascading cancel) | `SubagentAndPartnerGroup.test.ts` (2/2 pass) | Add JSONL whiteboard persistence & UI panel in Phase 6 |
+| Tool dispatch, permissions & private-arg stripping | `agents/loop/tool_dispatch.py`, `packages/chat-engine/src/tools/dispatcher.ts` | `src/core/capabilities/CapabilityRegistry.ts` + `src/core/session-tools/` | **REUSE + NATIVE-TS** | Existing `LoopbackSessionToolServer` | `IMPLEMENTING` | Slice 2.1 + existing tool tests | Enforce `_`-prefix stripping & `pauseLast` (`ask_user`) ordering |
+| Context management & anti-drift compaction | `services/session/context_builder.py`, `capabilities/mastery/memory.py`, `conversation.ts` | `src/core/prompt/ContextCompactor.ts` + `ChatExecutionCoordinator.ts` | **NATIVE-TS** | Existing `ConversationService` | `VERIFIED` | `ContextCompactor.test.ts` + `ChatExecutionRuntimeIntegration.test.ts` | Persist compaction watermark on conversation metadata & wire `read_source` tool in Phase 3 |
+| Prefix-cache-first prompt block assembly | `agents/loop/prompt_blocks.py` (`LoopPromptAssembler`) | `src/core/prompt/CacheStablePromptAssembler.ts` + `ChatExecutionCoordinator.ts` | **NATIVE-TS** | `src/core/prompt/` | `VERIFIED` | `CacheStablePromptAssembler.test.ts` + `ChatExecutionRuntimeIntegration.test.ts` | Emit conversation-level snapshot resets verified; wire into `createChatSessionRuntime` defaults |
+| Streaming, event coalescing & cancellation | `runtime/stream_bus.py`, `native/event-coalescer.ts` | `src/core/execution/ExecutionEventQueue.ts` | **REUSE** | Phase A execution queue | `VERIFIED` | Phase A tests | Add optional 16ms delta coalescing if UI profiling warrants |
+| Provider failover, health cooldowns & no-splice guard | `services/llm/failover.py`, `chat-completions.ts:248` | `src/core/providers/ProviderHealthTracker.ts` + `ChatExecutionCoordinator.ts` | **NATIVE-TS** | `ProviderRegistry` | `VERIFIED` | `ProviderHealthTracker.test.ts` + `ChatExecutionRuntimeIntegration.test.ts` | Wire automated fallback-chain retry loop in `SessionRuntimePool` / `MainTurnExecution` |
+| Session management, recovery & branching | `services/session/sqlite_store.py`, `runtime/coordination/recovery.py` | `src/app/conversations/`, `src/app/storage/` | **REUSE** | Phase A `SessionStorage` | `VERIFIED` | Phase A tests | Add cross-device export/handoff bundle in Phase 6 |
+
+### Domain B — AI Providers (Phase 2)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Claude & Claude Code integration | `services/llm/provider_core/claude_code_provider.py`, `anthropic_provider.py` | `src/providers/claude/` | **REUSE** | `@anthropic-ai/claude-agent-sdk` | `VERIFIED` | Phase A Claude suite | Already native in Super Tutor |
+| Codex OAuth & native Codex runtime | `services/codex_auth/`, `openai_codex_provider.py` | `src/providers/codex/` | **REUSE** | Native `~/.codex` CLI | `VERIFIED` | 1,234 Codex tests | Already native; optional direct PKCE OAuth fallback if CLI absent |
+| OpenAI-compatible, local & external providers | `openai_compat_provider.py`, `azure_openai_provider.py`, `github_copilot_provider.py` | `src/providers/openai-compat/` + existing 5 providers (`opencode`, `grok`, `pi`, `deepseek`, `antigravity`) | **REUSE + NATIVE-TS** | `ProviderRegistry`, `ProviderHealthTracker` | `ANALYZED` | Existing 5 provider suites | Add direct OpenAI-compat HTTP/SSE adapter + KeyPool rotation for API-key/Ollama/vLLM users |
+| Model catalogs, discovery & secret masking | `services/config/model_catalog.py`, `provider_registry.py` | `src/core/providers/` + `src/app/settings/` | **REUSE + NATIVE-TS** | Phase A model catalog | `INTEGRATED` | Phase A settings tests | Add API-key pool & fallback chain config UI |
+| Reasoning / thinking controls & `<think>` filter | `services/llm/reasoning_params.py`, `providers/think-filter.ts` | `src/core/prompt/ThinkFilter.ts` + `ChatExecutionCoordinator.ts` | **REUSE + NATIVE-TS** | `src/core/providers/` | `VERIFIED` (`<think>` stream filter) | `ThinkFilter.test.ts` + `ChatExecutionRuntimeIntegration.test.ts` | Add provider-specific reasoning dialect mapper for direct OpenAI-compat adapter |
+
+### Domain C — Memory (Phase 3)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| L1 raw activity traces & live workspace snapshots | `services/memory/trace.py`, `snapshot/{adapters,diff,store}.py` | `src/app/memory/MemoryTraceStore.ts` | **OBSIDIAN + NATIVE-TS** | `.super-tutor/memory/`, Obsidian `Vault` | `ANALYZED` | None | Emit JSONL traces + snapshot Vault/learning/chat state |
+| L2 per-surface & L3 cross-surface ULID-footnote Markdown | `services/memory/{document,store,paths,ids}.py` | `src/core/memory/MemoryDocument.ts`, `src/app/memory/LearnerMemoryStore.ts` | **NATIVE-TS** | `.super-tutor/memory/L2/`, `L3/` | `ANALYZED` | None | Preserve pure idempotent `<!--m_ULID-->` + footnote schema & isolated `preferences.md` |
+| Consolidation (`update`, `audit`, `dedup`, `merge`), undo & provenance | `services/memory/consolidator/{runs,modes/*,chunker,references}.py` | `src/app/memory/MemoryConsolidator.ts` | **NATIVE-TS** | `LearnerMemoryStore`, `ProviderExecutionBackend` | `ANALYZED` | None | Preserve all 4 modes + per-step undo checkpoints + provenance graph view |
+| On-demand `read_memory` / `write_memory` tools | `tools/builtin/__init__.py`, `packages/chat-engine/src/tools/read-memory.ts` | `src/app/memory/MemorySessionTools.ts` | **NATIVE-TS** | `LoopbackSessionToolServer` | `ANALYZED` | None | Strict containment + 2 MiB cap + `preferences.md`-only writes |
+
+### Domain D — Knowledge and RAG (Phase 3)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Obsidian Vault integration (wikilinks, aliases, backlinks, tags, headings, block refs) | `capabilities/obsidian/{vault,tools,capability}.py` | `src/app/knowledge/ObsidianVaultSource.ts` | **OBSIDIAN** | `app.vault`, `app.metadataCache`, `ScopePolicy` | `ANALYZED` | None | Event-driven O(1) index; tolerates malformed YAML & 4,493 unresolved wikilinks; read-only default + opt-in additive writes |
+| Knowledge Base management & incremental ingestion | `knowledge/add_documents.py`, `kb_types.py`, `index_versioning.py` | `src/app/knowledge/KnowledgeBaseManager.ts` | **OBSIDIAN + NATIVE-TS** | `ScopePolicy`, `.super-tutor/indexes/` | `ANALYZED` | None | Fix DeepTutor's stale-vector-on-delete bug via Vault event listeners |
+| Document parsing (7 engines: text, PDF, Office, EPUB, etc.) | `services/parsing/engines/{text_only,mineru,docling,markitdown,pymupdf4llm,liteparse,tika}` | `src/app/knowledge/DocumentParserService.ts` | **NATIVE-TS + SIDECAR** | `pdfjs-dist` (Apache-2.0, **no AGPL PyMuPDF**), optional sidecar for MinerU/Docling/Tika | `ANALYZED` | None | Built-in MD/PDF/Office text in TS; heavy layout/OCR via opt-in sidecar |
+| Hybrid lexical/vector retrieval (BM25 + RRF + query rewrite + rerank) | `services/rag/pipelines/llamaindex/*`, `query_rewrite.py`, `rerank_worker.py` | `src/core/knowledge/Bm25RrfRetriever.ts`, `src/app/knowledge/HybridRetrievalService.ts` | **NATIVE-TS + SIDECAR** | `Intl.Segmenter` ZH/EN, 1-hop `MetadataCache` boost; optional embedding/rerank sidecar | `ANALYZED` | None | Local lexical BM25+RRF first; pluggable vector/CrossEncoder sidecar |
+| Knowledge graphs (LightRAG / GraphRAG / PageIndex + external KBs) | `services/rag/pipelines/{lightrag,graphrag,pageindex}/*`, `ima`, `weknora`, `kiwix` | `src/app/knowledge/GraphRagAdapter.ts`, `ExternalKbConnectors.ts` | **OBSIDIAN + SIDECAR + EXTERNAL** | `MetadataCache` link graph + optional sidecar/HTTP connectors | `ANALYZED` | None | Native Vault link graph + PageIndex tree reasoning in TS; LightRAG/GraphRAG via sidecar |
+| Source attribution, PDF physical-page grounding & visual `SourceRef` | `services/rag/source_{pages,visuals}.py` | `src/core/knowledge/EvidenceRef.ts`, `src/app/knowledge/PdfPageGrounding.ts` | **OBSIDIAN + NATIVE-TS** | `pdfjs-dist` canvas rendering, SHA-256 digest verification | `ANALYZED` | None | Clickable jump to exact paragraph/PDF physical page + send-preview gate |
+
+### Domain E — Learning Engine (Phase 4)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Learning lifecycle, goals, curriculum & topic generation | `learning/{topic_generation,outline_revision,models}.py` | `src/core/learning/CurriculumModels.ts`, `src/app/learning/TopicGeneratorService.ts` | **NATIVE-TS** | `EvidenceRetriever`, `ProviderExecutionBackend` | `ANALYZED` | None | Preserve mixed-source grounding, coverage report & 2-phase preview/commit |
+| Knowledge point taxonomy & prerequisite DAG | `learning/{models,objective_relations}.py` | `src/core/learning/KnowledgeGraphDag.ts` | **NATIVE-TS** | `CurriculumModels` | `ANALYZED` | None | Preserve 4 `KnowledgeType`s + DFS cycle check + optional DAG gating flag |
+| Mastery scoring, hard gates & gate-computed `next_objective` | `learning/{mastery,policy}.py` | `src/core/learning/MasteryEngine.ts`, `TutorPolicy.ts` | **NATIVE-TS** | `KnowledgeGraphDag` | `ANALYZED` | None | Exact 5-attempt recency weights + `{1:0.5, 2:0.8}` cap + quant/qual/visual gates |
+| Diagnostic, deterministic `Fraction`, semantic `>=0.8` & visual assessment | `core/assessment.py`, `learning/{grading,semantic_assessment,visual_practice}.py`, `routers/quiz_judge.py` | `src/core/assessment/{DeterministicGrader,Verdict}.ts`, `src/app/learning/SemanticJudgeService.ts` | **NATIVE-TS** | `EvidenceRef`, `ProviderExecutionBackend` | `ANALYZED` | None | Port exact BigInt rational grader, `FINAL_CONFIDENCE=0.8`, 24h clarification chain, fix `current_stage` bug |
+| Learning evidence ledger, question repair, adaptive teaching & error analysis | `learning/{assessment,service,teaching}.py` | `src/app/learning/AssessmentLedger.ts`, `TeachingPreferenceStore.ts` | **NATIVE-TS** | `.super-tutor/learning/` | `ANALYZED` | None | Idempotent SHA-1 `attemptId`, `void`/`correct` replay, literal-quote prefs, all 4 error categories |
+| Learning analytics & textbook structuring evaluation | `services/practice/analytics.py`, `learning/policy.py`, `deeptutor/textbook_struct/` | `src/core/learning/LearningAnalytics.ts`, `src/core/knowledge/TextbookStructurer.ts` | **NATIVE-TS** | `AssessmentLedger` | `ANALYZED` | None | Evaluate & wire heading/chapter structurer over Markdown/PDF outlines (replacing dead MinerU-only code) |
+
+### Domain F — Review and Practice (Phase 4)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Adaptive Exponential SRS (Mastery Path + 4 presets + forgetting risk) | `learning/{scheduler,review_strategy}.py` | `src/core/review/AdaptiveExponentialSrs.ts` | **NATIVE-TS** | `AssessmentLedger` | `ANALYZED` | None | Exact stability/difficulty/retrievability/6h same-session guard + custom presets (`8x8`/`90x4`) |
+| SM-2 Scheduler, Question Bank, Practice & Mistake Capture | `services/practice/{scheduler,storage,importing}.py`, `routers/question_notebook.py` | `src/core/review/Sm2Scheduler.ts`, `src/app/review/PracticeBankService.ts` | **NATIVE-TS** | `.super-tutor/learning/` | `ANALYZED` | None | Preserve SM-2 behavior + CSV/XLSX import + wrong-answer auto-capture + compatibility bridge to Mastery |
+| Notes Flashcard Review (binary doubling + Anki export) | `notes/{review,anki_export}.py` | `src/core/review/NoteFlashcardSrs.ts`, `AnkiExporter.ts` | **OBSIDIAN + NATIVE-TS** | Vault note flashcard blocks | `ANALYZED` | None | Preserve `1->3->7->...->180d` doubling & Anki export; project onto Calendar |
+| Unified Review Queue & Calendar Projection | `services/calendar/layers.py` | `src/app/review/ReviewProjectionService.ts` | **NATIVE-TS** | All 3 SRS engines | `ANALYZED` | None | Fix DeepTutor's calendar mismatch bug (use `scheduler_for_progress` + `reviewable_tasks`) |
+
+### Domain G — Learning Surfaces (Phase 5)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Immersive Reading (PDF/EPUB/MD/Video + highlights + 3-Q quiz + stars) | `deeptutor/reading/`, `video_learning/`, `web/components/reading/` | `src/features/reading/ReadingWorkspaceView.ts` | **OBSIDIAN + NATIVE-TS** | `pdfjs-dist`, Obsidian Markdown/PDF views, `AssessmentLedger` | `ANALYZED` | None | Native Obsidian split-pane reader + Reading Quiz & progress tracker |
+| Interactive Books (ideation, spine, concept graph, 13 block types) | `deeptutor/book/` | `src/app/books/BookEngineService.ts`, `src/features/books/BookView.ts` | **OBSIDIAN + NATIVE-TS** | `MultiAgentOrchestrator`, Mermaid, Vault MD export | `ANALYZED` | None | Compile interactive books as structured Obsidian Markdown/folder bundles |
+| Notebooks & Co-Writer | `services/notebook/`, `co_writer/`, `notes/` | `src/features/co-writer/CoWriterCommands.ts`, `src/app/notebooks/NotebookService.ts` | **OBSIDIAN** | Obsidian native editor + `InlineEditService` (Phase A!) | `ANALYZED` | Phase A inline-edit tests | Reuse Obsidian's editor instead of BlockNote; add AI block proposals & Q&A notebook collections |
+| Flashcards, Deep Questions, Deep Solve, Question Mimic, Learning Journal | `agents/question/`, `capabilities/solve/`, `services/learning_journal/` | `src/features/practice/`, `src/app/learning/{DeepQuestion,DeepSolve,LearningJournal}Service.ts` | **NATIVE-TS + OBSIDIAN** | `MultiAgentOrchestrator`, `PracticeBankService`, `DocumentParserService` | `ANALYZED` | None | Preserve 6 question types, exam PDF mimic, stepwise solve, 50-record ADR journal |
+| Visualization (HTML/Mermaid/Chart/GeoGebra) | `deeptutor/visualizers/`, `agents/visualize/` | `src/features/visualizers/VisualizerView.ts` | **OBSIDIAN + NATIVE-TS** | Sandboxed iframe / Obsidian Mermaid | `ANALYZED` | None | Safe sandboxed HTML/SVG/Mermaid/Chart rendering inside `ItemView` |
+| Math Animation (Manim), Video Lessons (Remotion), Audio Overview (TTS) | `agents/{math_animator,video_lesson}/`, `capabilities/audio_overview/`, `services/voice/` | `src/app/media/MediaSidecarClient.ts`, `src/features/media/` | **SIDECAR + EXTERNAL** | Optional local Python/Node sidecar (`manim`/`remotion`/`edge-tts`) or TTS API | `ANALYZED` | None | Isolated authenticated sidecar contract; never bundles Manim/Remotion into plugin |
+
+### Domain H — Productivity and Collaboration (Phase 6)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Calendar, Task Board (Kanban), Learning Plans & Study Progress | `services/calendar/`, `services/task_board.py`, `routers/dashboard.py` | `src/features/productivity/{CalendarView,KanbanView,ProgressDashboard}.ts` | **OBSIDIAN + NATIVE-TS** | `ReviewProjectionService`, optional `TaskNotes/` sync | `ANALYZED` | None | Project due reviews, footprints & tasks; integrate cleanly with Vault `TaskNotes` |
+| Habit & Focus Tracking (Super Tutor extension + DeepTutor gaps) | Partial (`LearningJournal`, `practice_review_state.streak`) | `src/app/habits/HabitFocusService.ts` | **NATIVE-TS** | `.super-tutor/habits.json` | `ANALYZED` | None | Global streaks, focus timers, emotional/friction check-ins |
+| External Messaging Integrations (16 IM channels) & Multi-User / Profiles | `deeptutor/partners/channels/`, `deeptutor/multi_user/` | `src/app/collaboration/{MessagingBridgeClient,LearnerProfileManager}.ts` | **SIDECAR + NATIVE-TS** | Optional authenticated bridge sidecar; local multi-profile switcher in `.super-tutor/profiles/` | `ANALYZED` | None | Local multi-profile isolation in plugin; IM bots via opt-in external bridge |
+| CLI & Plugin Extensions | `deeptutor_cli/`, `deeptutor/plugins/`, `services/mcp/`, `services/cli_apps/` | `src/core/commands/`, `src/features/agent-skills/`, Obsidian URI / MCP | **REUSE + OBSIDIAN** | Phase A MCP + Agent Skills + `ModuleRegistry` | `INTEGRATED` (MCP/Skills) | Phase A tests | Add Obsidian command palette + URI handler + external module hooks |
+
+### Domain I — Platform and Operations (Phases 2 & 6)
+| DeepTutor Capability | Original Implementation | Super Tutor Target Module | Method | Dependencies | Status | Test Coverage | Known Limitations / Remaining Work |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Settings, Module Registry & Feature Activation | `deeptutor/modules/{catalog,lifecycle}.py`, `routers/settings.py` | `src/core/modules/ModuleRegistry.ts`, `src/features/settings/` | **REUSE + NATIVE-TS** | Phase A `SettingsCoordinator` | `VERIFIED` (core registry) | `ModuleRegistry.test.ts` (3/3 pass) | Wire module activation toggles into Settings UI in Phase 6 |
+| Storage management, Data Migration, Backup & Recovery | `services/session/legacy_migration.py`, `services/memory/paths.py` | `src/app/storage/` | **REUSE + NATIVE-TS** | Phase A `SharedStorageService` | `INTEGRATED` | Phase A storage tests | Add `.super-tutor/` export/backup snapshot & restore |
+| Security boundaries, Sandboxing, Permissions & Diagnostics | `services/sandbox/`, `tools/web_fetch.py`, `deeptutor_cli/doctor.py` | `src/core/security/`, `src/app/diagnostics/DiagnosticsService.ts` | **NATIVE-TS** | `ScopePolicy`, fail-closed gates | `ANALYZED` | Existing security tests | **Never port** fail-open `exec_override` or unauthenticated runner; add fail-closed policy + Doctor diagnostics view |

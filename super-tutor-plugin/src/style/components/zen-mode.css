@@ -1,0 +1,467 @@
+/* Zen mode: the live chat presentation floating over the bottom of the central workspace. */
+
+/* Host exception: scoped to Obsidian's central split and removed on release; content keeps its full height. */
+.workspace-split.mod-root.super-tutor-zen-host {
+  --super-tutor-zen-inset: 12px;
+  --super-tutor-zen-max-width: 720px;
+
+  /* Expanded transcript cap; it excludes the composer. */
+  --super-tutor-zen-history-max-height: calc(100vh / 3);
+  --super-tutor-zen-composer-radius: 18px;
+  --super-tutor-zen-padding: 8px;
+
+  position: relative;
+}
+
+.super-tutor-container.super-tutor-zen {
+  /* Inherited by every control inside; Obsidian then skips its aria-label hover tooltips. */
+  --no-tooltip: true;
+
+  /* ZenPanelDock sets the offsets from the docked bottom-center spot. */
+  position: absolute;
+  left: calc(50% + var(--super-tutor-zen-offset-x, 0px));
+  bottom: calc(var(--super-tutor-zen-inset) + var(--super-tutor-zen-offset-y, 0px));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--super-tutor-zen-max-width), calc(100% - 2 * var(--super-tutor-zen-inset)));
+  height: auto;
+  max-height: calc(100% - 2 * var(--super-tutor-zen-inset) - var(--super-tutor-zen-bottom-clearance, 0px));
+  padding: var(--super-tutor-zen-padding);
+  /* Layout wrappers leave note content in the gaps interactive; only surfaces opt back in. */
+  pointer-events: none;
+
+  /* The history and composer bound themselves; the root must not clip composer menus opening upward. */
+  overflow: visible;
+  transform: translateX(-50%);
+}
+
+/*
+ * Only these surfaces cover the content; the gaps around them stay see-through. Secondary stays
+ * opaque when translucent themes clear the primary background.
+ */
+.super-tutor-zen-drawer,
+.super-tutor-zen-composer > .super-tutor-input-composer,
+.super-tutor-zen-side-chat-chip-slot .super-tutor-side-chat-status {
+  pointer-events: auto;
+  background-color: var(--background-secondary);
+  background-image: linear-gradient(var(--background-primary), var(--background-primary));
+  box-shadow: var(--shadow-s);
+}
+
+.super-tutor-zen-composer > .super-tutor-input-composer {
+  border-radius: var(--super-tutor-zen-composer-radius);
+}
+
+/* Transparent inner boxes follow the surface corners without clipping overflowing menus. */
+.super-tutor-zen-drawer > .super-tutor-zen-history,
+.super-tutor-zen-drawer > .super-tutor-zen-bar,
+.super-tutor-zen-composer > .super-tutor-input-composer > .super-tutor-input-container,
+.super-tutor-zen-side-chat-chip-slot .super-tutor-side-chat-status button.super-tutor-side-chat-status-toggle {
+  border-radius: inherit;
+}
+
+/* The grip sits in the panel's bottom padding and appears on hover, keyboard focus, or while dragging. */
+.super-tutor-zen button.super-tutor-zen-grip,
+.super-tutor-zen button.super-tutor-zen-grip:hover,
+.super-tutor-zen button.super-tutor-zen-grip:focus,
+.super-tutor-zen button.super-tutor-zen-grip:active {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  transition: opacity 120ms ease;
+}
+
+.super-tutor-zen button.super-tutor-zen-grip::before {
+  content: "";
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-faint);
+}
+
+.super-tutor-zen:hover > button.super-tutor-zen-grip,
+.super-tutor-zen--dragging > button.super-tutor-zen-grip,
+.super-tutor-zen button.super-tutor-zen-grip:focus-visible {
+  opacity: 1;
+}
+
+.super-tutor-zen button.super-tutor-zen-grip:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+/* Snapping into the dock eases the last stretch; leaving it follows the pointer at once. */
+.super-tutor-zen.super-tutor-zen--snapped {
+  transition: left 160ms ease-out, bottom 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .super-tutor-zen.super-tutor-zen--snapped {
+    transition: none;
+  }
+}
+
+/* The dock outline, shown only while dragging, beneath the panel at its docked spot. */
+.super-tutor-zen-dock-hint {
+  position: absolute;
+  left: 50%;
+  bottom: var(--super-tutor-zen-inset);
+  z-index: 1;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+/* ZenPanelDock traces the panel's surfaces, drawer included, a half padding outside them. */
+.super-tutor-zen-dock-hint-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.super-tutor-zen-dock-hint-outline {
+  fill: color-mix(in srgb, var(--interactive-accent) 6%, transparent);
+  stroke: var(--background-modifier-border-hover);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5px;
+  transition: stroke 120ms ease;
+}
+
+/* Centered on the outline; the snapped panel covers its inner half, leaving a ring outside. */
+.super-tutor-zen-dock-hint-glow {
+  fill: none;
+  stroke: color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+  stroke-width: 8px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.super-tutor-zen-dock-hint--active .super-tutor-zen-dock-hint-outline {
+  stroke: var(--interactive-accent);
+  stroke-dasharray: none;
+}
+
+.super-tutor-zen-dock-hint--active .super-tutor-zen-dock-hint-glow {
+  opacity: 1;
+}
+
+/* The grip follows the pointer while it drags. */
+.super-tutor-zen.super-tutor-zen--dragging {
+  user-select: none;
+}
+
+.super-tutor-zen.super-tutor-zen--dragging > button.super-tutor-zen-grip {
+  cursor: grabbing;
+}
+
+/* Moved into the upper half, the composer's menus open downward, where the room is. */
+.super-tutor-zen--opens-below .super-tutor-zen-composer .super-tutor-toolbar-popover {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+
+.super-tutor-zen--opens-below .super-tutor-zen-composer .super-tutor-composer-dropdown:not(.super-tutor-composer-dropdown--fixed) {
+  top: 100%;
+  bottom: auto;
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+/* The collapsible preview line and transcript sit narrower than the composer. */
+.super-tutor-zen-drawer {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-self: center;
+  width: 90%;
+  min-height: 0;
+
+  /* The drawer's open bottom meets the composer's top border as one outline. */
+  border-top: 1px solid var(--background-modifier-border);
+  border-right: 1px solid var(--background-modifier-border);
+  border-left: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+}
+
+/* History gives up space before the composer or required prompt actions clip. */
+.super-tutor-zen-history {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: var(--super-tutor-zen-history-max-height);
+  overflow: hidden;
+
+  /* Outside the scroller, so scrolled messages stop short of the drawer border. */
+  padding-top: 16px;
+}
+
+.super-tutor-zen-history > .super-tutor-messages-wrapper {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.super-tutor-zen-history .super-tutor-messages {
+  flex: 0 1 auto;
+  min-height: 0;
+
+  /* Matches the assistant message inset so user bubbles clear the drawer border. */
+  padding-inline-end: 14px;
+}
+
+.super-tutor-zen-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 4px;
+}
+
+.super-tutor-zen-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.super-tutor-zen[data-tone="working"] .super-tutor-zen-preview {
+  color: var(--text-normal);
+}
+
+.super-tutor-zen[data-tone="action-required"] .super-tutor-zen-preview {
+  color: var(--text-warning);
+}
+
+.super-tutor-zen[data-tone="error"] .super-tutor-zen-preview {
+  color: var(--text-error);
+}
+
+/* The disclosure is the preview line itself. */
+.super-tutor-zen button.super-tutor-zen-disclosure,
+.super-tutor-zen button.super-tutor-zen-disclosure:hover,
+.super-tutor-zen button.super-tutor-zen-disclosure:focus,
+.super-tutor-zen button.super-tutor-zen-disclosure:active {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  padding: 4px 8px;
+  text-align: start;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.super-tutor-zen button.super-tutor-zen-disclosure:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.super-tutor-zen-preview-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--text-accent);
+}
+
+/* Expanded, the transcript meets the composer directly; an outside click or focus move collapses it. */
+.super-tutor-zen--expanded .super-tutor-zen-bar {
+  display: none;
+}
+
+.super-tutor-zen-preview-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-zen-composer {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.super-tutor-zen-composer > .super-tutor-input-composer > .super-tutor-input-container {
+  padding-top: 0;
+}
+
+/* Optional controls and the linked note keep their values; zen only hides them. */
+.super-tutor-zen-composer .super-tutor-input-container > .super-tutor-input-nav-row,
+.super-tutor-zen-composer .super-tutor-input-info-row {
+  display: none;
+}
+
+/*
+ * The composer's own toolbar, narrowed to the model control (model, effort, fast mode),
+ * shares the input row. ZenComposerLayout stacks it below once typed text would reach it.
+ */
+.super-tutor-zen-composer .super-tutor-input-wrapper {
+  --super-tutor-input-wrapper-radius: var(--super-tutor-zen-composer-radius);
+  --super-tutor-zen-composer-inset: 6px;
+
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 0;
+
+  /* Keeps text and chips clear of the rounder corners. */
+  padding-inline: var(--super-tutor-zen-composer-inset);
+  background: var(--background-primary);
+}
+
+.super-tutor-zen-composer .super-tutor-composer-editor,
+.super-tutor-zen-composer .super-tutor-composer-editor .cm-content {
+  min-height: 36px;
+}
+
+/* The pill's single line stays centred between its borders, beside the controls. */
+.super-tutor-zen-composer .super-tutor-composer-editor {
+  --super-tutor-composer-padding-top: 8px;
+  --super-tutor-composer-padding-inline: 10px;
+  --super-tutor-composer-padding-bottom: 10px;
+}
+
+/* Attachments share the controls row, left of the controls, below the input. */
+.super-tutor-zen-composer .super-tutor-input-wrapper > .super-tutor-context-row {
+  flex: 1 1 0;
+  order: 1;
+  min-width: 0;
+  padding: 4px 6px;
+}
+
+.super-tutor-zen-composer .super-tutor-input-wrapper > .super-tutor-composer-editor {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.super-tutor-zen-composer.super-tutor-zen-composer--stacked .super-tutor-input-wrapper > .super-tutor-composer-editor,
+.super-tutor-zen-composer .super-tutor-input-wrapper > .super-tutor-context-row.has-content ~ .super-tutor-composer-editor {
+  flex-basis: 100%;
+}
+
+/* A queued follow-up caps the pill on its own row, edge to edge over the wrapper's inline padding. */
+.super-tutor-zen-composer .super-tutor-input-wrapper > .super-tutor-input-queue-strip {
+  flex-basis: calc(100% + 2 * var(--super-tutor-zen-composer-inset));
+  flex-grow: 0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  margin-inline: calc(-1 * var(--super-tutor-zen-composer-inset));
+  padding-inline: 16px 12px;
+}
+
+.super-tutor-zen-composer .super-tutor-input-wrapper > .super-tutor-input-toolbar {
+  flex-grow: 0;
+  flex-shrink: 0;
+  order: 2;
+  box-sizing: border-box;
+
+  /* One 24px chip line plus the row padding, so the controls line up with the first chip line. */
+  min-height: 32px;
+  margin-left: auto;
+  padding: 4px 6px;
+}
+
+/* Expanded attachments grow downward; the controls stay level with their first line. */
+.super-tutor-zen-composer .super-tutor-input-wrapper > .super-tutor-context-row--expanded ~ .super-tutor-input-toolbar {
+  align-self: flex-start;
+}
+
+/* Permission and mode chips keep their values; the gauge keeps its tooltip but not its number. */
+.super-tutor-zen-composer .super-tutor-input-toolbar > :not(.super-tutor-model-selector, .super-tutor-context-meter),
+.super-tutor-zen-composer .super-tutor-context-meter-percent {
+  display: none;
+}
+
+/* The gauge hides its number in zen, so its usage tooltip stays on. */
+.super-tutor-zen .super-tutor-zen-composer .super-tutor-context-meter {
+  --no-tooltip: false;
+}
+
+/* The controls sit at the pill's end, so their menus open from their button's end edge, inside the pill. */
+.super-tutor-zen-composer .super-tutor-toolbar-popover {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+/*
+ * The placeholder truncates on the input row instead of wrapping into the controls. Truncation
+ * needs a block box; a single line cannot stretch the caret.
+ */
+.super-tutor-zen-composer .super-tutor-composer-editor .cm-placeholder {
+  display: inline-block;
+}
+
+.super-tutor-zen-composer .super-tutor-composer-editor .cm-placeholder,
+.super-tutor-zen-composer .super-tutor-composer-editor:empty::before {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.super-tutor-zen-composer .super-tutor-composer-editor .cm-scroller {
+  max-height: 160px;
+}
+
+.super-tutor-zen-side-chat-chip-slot {
+  padding: 4px 6px 0;
+}
+
+.super-tutor-zen-side-chat-chip-slot .super-tutor-side-chat-status {
+  margin: 0;
+  border-radius: var(--radius-m);
+}
+
+.super-tutor-zen-composer .super-tutor-side-chat-panel {
+  max-height: var(--super-tutor-zen-history-max-height);
+}
+
+.super-tutor-zen-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Zen has no background tasks panel, so an agent card has nowhere to open. */
+.super-tutor-zen-history .super-tutor-agent-tool-call > .super-tutor-tool-header {
+  padding-inline-end: 0;
+}
+
+.super-tutor-zen-history .super-tutor-agent-tool-call > button.super-tutor-agent-tool-open,
+.super-tutor-zen-history .super-tutor-agent-tool-call > button.super-tutor-agent-tool-open:is(:hover, :focus, :focus-visible, :active) {
+  display: none;
+}

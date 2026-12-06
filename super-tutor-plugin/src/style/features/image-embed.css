@@ -1,0 +1,65 @@
+/* Image embed styles - displays ![[image.png]] wikilinks as actual images */
+
+.super-tutor-embedded-image {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0.5em 0;
+  vertical-align: middle;
+}
+
+.super-tutor-embedded-image img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-s);
+  transition: opacity 0.2s ease;
+}
+
+.super-tutor-embedded-image img:hover {
+  opacity: 0.9;
+}
+
+/* Images in chat replies open a full preview through a native button; the image inherits its cursor. */
+button.super-tutor-previewable-image,
+button.super-tutor-previewable-image:hover,
+button.super-tutor-previewable-image:focus,
+button.super-tutor-previewable-image:active {
+  appearance: none;
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  line-height: 0;
+  cursor: zoom-in;
+  vertical-align: middle;
+}
+
+button.super-tutor-previewable-image:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+/* When image is inline with text */
+.super-tutor-text-block p .super-tutor-embedded-image {
+  margin: 0.25em 0;
+}
+
+/* Block-level image (standalone on its own line) */
+.super-tutor-text-block p > .super-tutor-embedded-image:only-child {
+  display: block;
+  margin: 0.75em 0;
+}
+
+/* Fallback when image file not found */
+.super-tutor-embedded-image-fallback {
+  color: var(--text-muted);
+  font-style: italic;
+  background: var(--background-modifier-hover);
+  padding: 0.1em 0.4em;
+  border-radius: var(--radius-s);
+}

@@ -1,0 +1,45 @@
+/* Accessibility - Focus Visible Styles */
+
+/* outline + offset + border-radius */
+.super-tutor-tool-header:focus-visible,
+.super-tutor-thinking-header:focus-visible,
+.super-tutor-citations-header:focus-visible,
+.super-tutor-input-nav-btn:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* outline + offset only */
+.super-tutor-action-btn:focus-visible,
+.super-tutor-context-chip-main:focus-visible,
+.super-tutor-context-chip-remove:focus-visible,
+.super-tutor-context-more:focus-visible,
+.super-tutor-image-modal-close:focus-visible,
+.super-tutor-cancel-btn:focus-visible,
+.super-tutor-save-btn:focus-visible,
+.super-tutor-code-lang-label:focus-visible,
+.super-tutor-inline-preview-action:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .super-tutor-live-sorting > .super-tutor-live-sort-item {
+    transition: none;
+  }
+
+  .super-tutor-inline-spinner,
+  .super-tutor-session-group-header--attention .super-tutor-session-group-label,
+  .super-tutor-history-item--attention .super-tutor-history-item-title,
+  .super-tutor-session-status-indicator--unread {
+    animation: none;
+  }
+}
+
+/* outline + negative offset + border-radius */
+.super-tutor-history-item-content:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}

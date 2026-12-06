@@ -1,0 +1,87 @@
+/* Drop overlay - inside input wrapper */
+.super-tutor-drop-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--super-tutor-brand-rgb), 0.08);
+  border: 2px dashed var(--super-tutor-brand);
+  border-radius: 6px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  pointer-events: none;
+}
+
+.super-tutor-drop-overlay.visible {
+  display: flex;
+}
+
+.super-tutor-drop-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--super-tutor-brand);
+}
+
+.super-tutor-drop-content svg {
+  opacity: 0.7;
+}
+
+.super-tutor-drop-content span {
+  font-size: calc(12 * var(--super-tutor-font-px));
+  font-weight: 500;
+}
+
+/* Images in Messages (displayed above user bubble) */
+
+/* Images container - right-aligned above user message */
+.super-tutor-message-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+  padding-right: 4px;
+}
+
+/* Individual image in message - standardized size */
+button.super-tutor-message-image,
+button.super-tutor-message-image:active {
+  appearance: none;
+  width: 120px;
+  height: 120px;
+  margin: 0;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  background: var(--background-secondary);
+  background-image: none;
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+button.super-tutor-message-image:hover,
+button.super-tutor-message-image:focus-visible {
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  background-image: none;
+  color: var(--text-normal);
+  transform: scale(1.03);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+
+button.super-tutor-message-image:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+button.super-tutor-message-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

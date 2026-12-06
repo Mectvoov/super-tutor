@@ -1,0 +1,435 @@
+.super-tutor-tool-header,
+.super-tutor-write-edit-header {
+  /* Suppress Obsidian hover tooltips while preserving accessible labels. */
+  --no-tooltip: true;
+}
+
+.super-tutor-tool-header:hover {
+  opacity: 0.85;
+}
+
+.super-tutor-tool-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+
+.super-tutor-tool-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-tool-name {
+  font-family: var(--font-monospace);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: 400;
+  color: var(--text-normal);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.super-tutor-tool-summary {
+  font-family: var(--font-monospace);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+.super-tutor-tool-summary:empty {
+  display: none;
+}
+
+.super-tutor-tool-call-bash.expanded .super-tutor-tool-summary {
+  display: none;
+}
+
+.super-tutor-tool-bash-command {
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  line-height: 1.4;
+  color: var(--text-normal);
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 2px 0 4px;
+}
+
+.super-tutor-tool-current {
+  font-family: var(--font-monospace);
+  font-size: calc(13 * var(--super-tutor-font-px));
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.super-tutor-tool-current:empty {
+  display: none;
+}
+
+.super-tutor-tool-status {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.super-tutor-tool-status svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-tool-status.status-running {
+  color: var(--text-accent);
+}
+
+.super-tutor-tool-status.status-completed {
+  color: var(--color-green);
+}
+
+.super-tutor-tool-status.status-error {
+  color: var(--color-red);
+}
+
+.super-tutor-tool-status.status-blocked {
+  color: var(--color-orange);
+}
+
+.super-tutor-tool-status.status-cancelled {
+  color: var(--text-muted);
+}
+
+/* Tool content variants that render inline widgets instead of bordered results */
+.super-tutor-tool-content-todo,
+.super-tutor-tool-content-ask {
+  border-inline-start: none;
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+}
+
+/* Expanded content: per-line rendering */
+.super-tutor-tool-lines {
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  line-height: 1.4;
+  overflow-x: auto;
+}
+
+.super-tutor-tool-line {
+  padding: 1px 0;
+  color: var(--text-muted);
+  white-space: pre;
+}
+
+.super-tutor-tool-line-wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Hover highlight for file search results */
+.super-tutor-tool-line.hoverable:hover {
+  background: var(--background-modifier-hover);
+}
+
+/* Truncation indicator: "... N more lines" */
+.super-tutor-tool-truncated {
+  color: var(--text-faint);
+  font-style: italic;
+  padding: 4px 0;
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+}
+
+/* ToolSearch expanded: icon + tool name rows */
+.super-tutor-tool-search-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  color: var(--text-muted);
+}
+
+.super-tutor-tool-search-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--text-faint);
+}
+
+.super-tutor-tool-search-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Web search links */
+.super-tutor-tool-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 0;
+  color: var(--text-muted);
+  text-decoration: none;
+  cursor: pointer;
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  line-height: 1.4;
+}
+
+.super-tutor-tool-link:hover {
+  color: var(--text-accent);
+}
+
+.super-tutor-tool-link-icon {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  color: var(--text-faint);
+}
+
+.super-tutor-tool-link-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.super-tutor-tool-link-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Images produced by a tool */
+.super-tutor-tool-result-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.super-tutor-tool-result-image {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  object-fit: contain;
+}
+
+/* Empty state for file search */
+.super-tutor-tool-empty {
+  color: var(--text-faint);
+  font-style: italic;
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  padding: 4px 0;
+}
+
+.super-tutor-tool-result-row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.super-tutor-tool-result-text {
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  color: var(--text-muted);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow: hidden;
+  flex: 1;
+}
+
+.super-tutor-tool-result-item {
+  display: block;
+}
+
+.super-tutor-tool-patch-section + .super-tutor-tool-patch-section {
+  margin-top: 10px;
+}
+
+.super-tutor-tool-script-label {
+  color: var(--text-faint);
+  font-size: calc(11 * var(--super-tutor-font-px));
+  padding: 4px 0;
+}
+
+.super-tutor-tool-content .super-tutor-tool-script-code,
+.super-tutor-tool-content .super-tutor-tool-script-output {
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 300px;
+  overflow: auto;
+  padding: 6px 8px;
+  margin: 0 0 4px;
+  background: var(--background-secondary);
+  border-radius: var(--radius-s);
+}
+
+.super-tutor-tool-content .super-tutor-tool-script-code code {
+  font: inherit;
+  white-space: inherit;
+  background: none;
+  padding: 0;
+}
+
+.super-tutor-tool-content .super-tutor-tool-script-calls {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+  line-height: 1.4;
+}
+
+/* Keep the status icon in the padding so wrapped arguments align with the call name. */
+.super-tutor-tool-script-call {
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.super-tutor-tool-script-call .super-tutor-tool-status {
+  display: inline-flex;
+  vertical-align: middle;
+  width: 14px;
+  margin-left: -20px;
+  margin-right: 6px;
+}
+
+.super-tutor-tool-script-call-detail {
+  color: var(--text-muted);
+}
+
+.super-tutor-tool-script-call-error {
+  color: var(--color-red);
+  white-space: pre-wrap;
+}
+
+/* Session tool cards (list destinations, send message) */
+.super-tutor-session-tool {
+  font-size: calc(12 * var(--super-tutor-font-px));
+  line-height: 1.5;
+}
+
+.super-tutor-session-tool-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.super-tutor-session-tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 1px 0;
+}
+
+.super-tutor-session-tool-title {
+  min-width: 0;
+}
+
+.super-tutor-session-tool-note {
+  color: var(--text-muted);
+}
+
+.super-tutor-session-tool-note {
+  font-style: italic;
+  padding: 2px 0;
+}
+
+.super-tutor-session-tool-badge {
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  background-color: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: calc(11 * var(--super-tutor-font-px));
+}
+
+.super-tutor-session-tool-heading {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-weight: var(--font-semibold);
+}
+
+.super-tutor-session-tool-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.super-tutor-session-tool-fields dt {
+  color: var(--text-muted);
+}
+
+.super-tutor-session-tool-fields dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+/* The delivered text is plain text; keep its line breaks. */
+.super-tutor-session-tool-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-normal);
+}
+
+/* An agent call's card: its action sits at the end of the header row, beside the status. */
+.super-tutor-agent-tool-call {
+  position: relative;
+}
+
+.super-tutor-agent-tool-call > .super-tutor-tool-header {
+  padding-inline-end: 28px;
+}
+
+.super-tutor-agent-tool-call > button.super-tutor-agent-tool-open,
+.super-tutor-agent-tool-call > button.super-tutor-agent-tool-open:is(:hover, :focus, :focus-visible, :active) {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.super-tutor-agent-tool-call > button.super-tutor-agent-tool-open:hover {
+  color: var(--text-normal);
+}
+
+.super-tutor-agent-tool-call > button.super-tutor-agent-tool-open:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: -2px;
+}
+
+.super-tutor-agent-tool-call > button.super-tutor-agent-tool-open svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* A side chat has no task panel of its own; this must outrank the button's own display above. */
+.super-tutor-side-chat .super-tutor-agent-tool-call > button.super-tutor-agent-tool-open {
+  display: none;
+}

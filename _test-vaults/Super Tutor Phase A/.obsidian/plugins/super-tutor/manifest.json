@@ -1,0 +1,10 @@
+{
+  "id": "super-tutor",
+  "name": "Super Tutor",
+  "version": "0.1.0",
+  "minAppVersion": "1.13.0",
+  "description": "Independent agent workspace derived from Claudian.",
+  "author": "Yishen Tu",
+  "authorUrl": "https://github.com/YishenTu",
+  "isDesktopOnly": true
+}

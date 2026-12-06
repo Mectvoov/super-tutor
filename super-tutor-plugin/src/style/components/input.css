@@ -1,0 +1,215 @@
+/* Input area */
+.super-tutor-input-container {
+  position: relative;
+  padding: 12px 0 0;
+}
+
+.super-tutor-input-footer {
+  position: relative;
+  flex-shrink: 0;
+  padding: 6px 0 0;
+}
+
+.super-tutor-active-input-slot > .super-tutor-input-composer > .super-tutor-input-container {
+  padding-top: 0;
+}
+
+/*
+ * Input wrapper (the bordered box): queued strip, per-turn context, editor, toolbar.
+ * Its height follows the editor.
+ */
+.super-tutor-input-wrapper {
+  --super-tutor-input-wrapper-border-color: var(--background-modifier-border);
+  --super-tutor-input-wrapper-box-shadow: none;
+  --super-tutor-input-wrapper-radius: 10px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--super-tutor-input-wrapper-border-color);
+  border-radius: var(--super-tutor-input-wrapper-radius);
+  box-shadow: var(--super-tutor-input-wrapper-box-shadow);
+
+  /*
+   * Size container for the toolbar's narrow-width labels. The box, not the toolbar, is the
+   * container: zen shrink-wraps the toolbar, and inline-size containment would collapse it.
+   */
+  container-type: inline-size;
+}
+
+.super-tutor-input-wrapper:focus-within {
+  --super-tutor-input-wrapper-border-color: var(--background-modifier-border-hover);
+}
+
+/* Nav row (tab badges start, action icons end) - above input wrapper */
+.super-tutor-input-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 6px;
+  min-height: 0;
+}
+
+.super-tutor-input-nav-row:empty {
+  display: none;
+}
+
+.super-tutor-input-nav-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+}
+
+.super-tutor-input-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+/* Retain button specificity to override Obsidian's native control chrome. */
+button.super-tutor-input-nav-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  transition: color 0.15s ease;
+}
+
+button.super-tutor-input-nav-btn:hover,
+button.super-tutor-input-nav-btn:focus-visible,
+button.super-tutor-input-nav-btn:active {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+button.super-tutor-input-nav-btn:disabled,
+button.super-tutor-input-nav-btn[aria-disabled='true'] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.super-tutor-input-nav-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-new-tab-btn svg {
+  width: 16.8px;
+  height: 16.8px;
+}
+
+/* Queued follow-up strip, attached to the top of the input box while a message waits. */
+.super-tutor-input-queue-strip {
+  display: none;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px 5px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  border-radius: calc(var(--super-tutor-input-wrapper-radius) - 1px) calc(var(--super-tutor-input-wrapper-radius) - 1px) 0 0;
+  background-color: rgb(var(--super-tutor-brand-rgb), 0.06);
+  color: var(--text-muted);
+  font-size: calc(12 * var(--super-tutor-font-px));
+}
+
+.super-tutor-input-queue-strip-tag {
+  flex: 0 0 auto;
+  color: var(--super-tutor-brand);
+  font-weight: 500;
+}
+
+.super-tutor-queue-indicator-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-normal);
+}
+
+.super-tutor-queue-indicator-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-action,
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-icon-action {
+  flex: 0 0 auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-action:is(:hover, :focus-visible, :active),
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-icon-action:is(:hover, :focus-visible, :active) {
+  border: 0;
+  background: var(--background-modifier-hover);
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-action:focus-visible,
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-icon-action:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-action[disabled],
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-icon-action[disabled] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.super-tutor-queue-indicator-actions button.super-tutor-queue-indicator-icon-action svg {
+  width: 14px;
+  height: 14px;
+  color: currentcolor;
+}
+
+/* Side-chat colour preview while the command is only typed; it outranks the focus border. */
+.super-tutor-input-wrapper.super-tutor-input-side-chat-preview {
+  --super-tutor-input-wrapper-border-color: var(--super-tutor-side-chat);
+  --super-tutor-input-wrapper-box-shadow: 0 0 0 1px var(--super-tutor-side-chat);
+}

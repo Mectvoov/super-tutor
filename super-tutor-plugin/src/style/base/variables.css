@@ -1,0 +1,128 @@
+/* Type scale: one design pixel at Obsidian's default 16px note text, so chat sizes follow the note font size.
+   Defined beside Obsidian's own body token so surfaces mounted on document.body resolve it too.
+   --super-tutor-font-scale is the user's chat font size setting, set on each window's body by ChatFontScale. */
+body {
+  --super-tutor-font-px: calc(var(--font-text-size) / 16 * var(--super-tutor-font-scale, 1));
+}
+
+/* Brand & semantic color tokens */
+.super-tutor-container,
+.super-tutor-settings,
+.super-tutor-inline-input-container,
+.super-tutor-inline-menu-layer {
+  --super-tutor-brand: #D97757;
+  --super-tutor-brand-rgb: 217, 119, 87;
+  --super-tutor-provider-logo: var(--super-tutor-brand-claude);
+  --super-tutor-brand-neutral: #fff;
+  --super-tutor-brand-neutral-rgb: 255, 255, 255;
+  --super-tutor-brand-claude: #D97757;
+  --super-tutor-brand-claude-rgb: 217, 119, 87;
+  --super-tutor-brand-codex: #d0d0d0;
+  --super-tutor-brand-codex-rgb: 208, 208, 208;
+  --super-tutor-brand-opencode: #B8B8B8;
+  --super-tutor-brand-opencode-rgb: 184, 184, 184;
+  --super-tutor-brand-pi: #fff;
+  --super-tutor-brand-pi-rgb: 255, 255, 255;
+  --super-tutor-brand-grok: #fff;
+  --super-tutor-brand-grok-rgb: 255, 255, 255;
+  --super-tutor-brand-deepseek: #4D6BFE;
+  --super-tutor-brand-antigravity: #3186FF;
+  --super-tutor-error: #dc3545;
+
+  /* Shared side-chat accent. */
+  --super-tutor-side-chat: #60a5fa;
+
+  /* Tick on the current choice in toolbar menus. */
+  --super-tutor-selection-check: #86efac;
+}
+
+body.theme-light .super-tutor-container,
+body.theme-light .super-tutor-settings,
+body.theme-light .super-tutor-inline-input-container,
+body.theme-light .super-tutor-inline-menu-layer {
+  --super-tutor-brand-neutral: #000;
+  --super-tutor-brand-neutral-rgb: 0, 0, 0;
+  --super-tutor-brand-codex: #000;
+  --super-tutor-brand-codex-rgb: 0, 0, 0;
+  --super-tutor-brand-opencode: #4B4646;
+  --super-tutor-brand-opencode-rgb: 75, 70, 70;
+  --super-tutor-brand-pi: #1F1F1F;
+  --super-tutor-brand-pi-rgb: 31, 31, 31;
+  --super-tutor-brand-grok: #000;
+  --super-tutor-brand-grok-rgb: 0, 0, 0;
+  --super-tutor-selection-check: #16a34a;
+}
+
+/* Active-provider aliases (chat, zen, and the inline edit composer and its menu layer): `--super-tutor-provider-logo` colours provider icons, `--super-tutor-brand` the other accents.
+   A provider tab in the model menu or settings takes its own provider's. */
+.super-tutor-container[data-provider="claude"],
+.super-tutor-inline-input-container[data-provider="claude"],
+.super-tutor-inline-menu-layer[data-provider="claude"],
+.super-tutor-model-provider-tab[data-provider="claude"],
+.super-tutor-settings-provider-tab[data-provider="claude"] {
+  --super-tutor-brand: var(--super-tutor-brand-claude);
+  --super-tutor-brand-rgb: var(--super-tutor-brand-claude-rgb);
+  --super-tutor-provider-logo: var(--super-tutor-brand-claude);
+}
+
+.super-tutor-container[data-provider="codex"],
+.super-tutor-inline-input-container[data-provider="codex"],
+.super-tutor-inline-menu-layer[data-provider="codex"],
+.super-tutor-model-provider-tab[data-provider="codex"],
+.super-tutor-settings-provider-tab[data-provider="codex"] {
+  --super-tutor-brand: var(--super-tutor-brand-codex);
+  --super-tutor-brand-rgb: var(--super-tutor-brand-codex-rgb);
+  --super-tutor-provider-logo: var(--super-tutor-brand-codex);
+}
+
+.super-tutor-container[data-provider="opencode"],
+.super-tutor-inline-input-container[data-provider="opencode"],
+.super-tutor-inline-menu-layer[data-provider="opencode"],
+.super-tutor-model-provider-tab[data-provider="opencode"],
+.super-tutor-settings-provider-tab[data-provider="opencode"] {
+  --super-tutor-brand: var(--super-tutor-brand-opencode);
+  --super-tutor-brand-rgb: var(--super-tutor-brand-opencode-rgb);
+  --super-tutor-provider-logo: var(--super-tutor-brand-opencode);
+}
+
+.super-tutor-container[data-provider="pi"],
+.super-tutor-inline-input-container[data-provider="pi"],
+.super-tutor-inline-menu-layer[data-provider="pi"],
+.super-tutor-model-provider-tab[data-provider="pi"],
+.super-tutor-settings-provider-tab[data-provider="pi"] {
+  --super-tutor-brand: var(--super-tutor-brand-pi);
+  --super-tutor-brand-rgb: var(--super-tutor-brand-pi-rgb);
+  --super-tutor-provider-logo: var(--super-tutor-brand-pi);
+}
+
+.super-tutor-container[data-provider="grok"],
+.super-tutor-inline-input-container[data-provider="grok"],
+.super-tutor-inline-menu-layer[data-provider="grok"],
+.super-tutor-model-provider-tab[data-provider="grok"],
+.super-tutor-settings-provider-tab[data-provider="grok"] {
+  --super-tutor-brand: var(--super-tutor-brand-grok);
+  --super-tutor-brand-rgb: var(--super-tutor-brand-grok-rgb);
+  --super-tutor-provider-logo: var(--super-tutor-brand-grok);
+}
+
+.super-tutor-container[data-provider="antigravity"],
+.super-tutor-inline-input-container[data-provider="antigravity"],
+.super-tutor-inline-menu-layer[data-provider="antigravity"],
+.super-tutor-model-provider-tab[data-provider="antigravity"],
+.super-tutor-settings-provider-tab[data-provider="antigravity"] {
+  /* Antigravity blue marks only its logo; its other accents read as normal text. */
+  --super-tutor-brand: var(--super-tutor-brand-neutral);
+  --super-tutor-brand-rgb: var(--super-tutor-brand-neutral-rgb);
+  --super-tutor-provider-logo: var(--super-tutor-brand-antigravity);
+}
+
+.super-tutor-container[data-provider="deepseek"],
+.super-tutor-inline-input-container[data-provider="deepseek"],
+.super-tutor-inline-menu-layer[data-provider="deepseek"],
+.super-tutor-model-provider-tab[data-provider="deepseek"],
+.super-tutor-settings-provider-tab[data-provider="deepseek"] {
+  /* DeepSeek blue marks only its logo; its other accents read as normal text. */
+  --super-tutor-brand: var(--super-tutor-brand-neutral);
+  --super-tutor-brand-rgb: var(--super-tutor-brand-neutral-rgb);
+  --super-tutor-provider-logo: var(--super-tutor-brand-deepseek);
+}

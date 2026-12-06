@@ -1,0 +1,40 @@
+.super-tutor-thinking {
+  color: var(--super-tutor-brand);
+  font-style: italic;
+  padding: 4px 0;
+  text-align: start;
+  animation: thinking-pulse 1.5s ease-in-out infinite;
+}
+
+.super-tutor-thinking-hint {
+  color: var(--text-muted);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.super-tutor-thinking-label {
+  flex: 1;
+  font-size: calc(13 * var(--super-tutor-font-px));
+  font-weight: 500;
+  color: var(--super-tutor-brand);
+}
+
+/* Thinking block content - tree-branch style */
+.super-tutor-thinking-content {
+  padding-inline-start: 24px;
+  font-size: calc(13 * var(--super-tutor-font-px));
+  line-height: 1.5;
+  color: var(--text-muted);
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.super-tutor-thinking-content .super-tutor-code-wrapper pre {
+  padding: 8px 10px;
+  border-radius: 4px;
+}
+
+.super-tutor-thinking-content code {
+  font-family: var(--font-monospace);
+  font-size: calc(12 * var(--super-tutor-font-px));
+}

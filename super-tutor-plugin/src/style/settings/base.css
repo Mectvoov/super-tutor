@@ -1,0 +1,283 @@
+/* Settings surfaces label their controls for assistive tech only; Obsidian would otherwise show every aria-label on hover. */
+.super-tutor-settings,
+.super-tutor-skill-sync-modal,
+.super-tutor-agent-skill-modal,
+.super-tutor-env-snippet-modal {
+  --no-tooltip: true;
+}
+
+/* ── Settings tab navigation ── */
+
+.super-tutor-settings-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: 16px;
+}
+
+.super-tutor-settings-tab {
+  padding: 8px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+  margin-bottom: -1px;
+}
+
+.super-tutor-settings-tab:hover {
+  color: var(--text-normal);
+}
+
+.super-tutor-settings-tab--active {
+  color: var(--text-normal);
+  border-bottom-color: var(--interactive-accent);
+}
+
+.super-tutor-settings-tab-content {
+  display: none;
+}
+
+.super-tutor-settings-tab-content--active {
+  display: block;
+}
+
+.super-tutor-settings-provider-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.super-tutor-settings button.super-tutor-settings-provider-tab {
+  padding: 5px 10px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+.super-tutor-settings button.super-tutor-settings-provider-tab:hover,
+.super-tutor-settings button.super-tutor-settings-provider-tab:focus,
+.super-tutor-settings button.super-tutor-settings-provider-tab:active {
+  color: var(--text-normal);
+  background: transparent;
+}
+
+.super-tutor-settings button.super-tutor-settings-provider-tab--active {
+  color: var(--text-normal);
+  background: transparent;
+}
+
+/* Icon tabs: each icon in its provider's logo colour, dimmed until hovered, focused or selected. */
+.super-tutor-settings button.super-tutor-settings-provider-tab--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+}
+
+.super-tutor-settings-provider-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--super-tutor-provider-logo);
+  opacity: 0.55;
+}
+
+.super-tutor-settings button.super-tutor-settings-provider-tab:is(:hover, :focus-visible, .super-tutor-settings-provider-tab--active) .super-tutor-settings-provider-icon {
+  opacity: 1;
+}
+
+.super-tutor-settings-provider-content {
+  display: none;
+}
+
+.super-tutor-settings-provider-content--active {
+  display: block;
+}
+
+/* Settings page - remove separator lines from setting items */
+.setting-group > .setting-items.super-tutor-settings-items {
+  background: transparent;
+}
+
+.setting-item.super-tutor-settings {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border-top: none;
+  background: transparent;
+}
+
+.super-tutor-settings .setting-item {
+  border-top: none;
+}
+
+/* Settings section headings (via setHeading()) */
+.super-tutor-settings .setting-item-heading {
+  padding-top: 18px;
+  margin-top: 12px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-settings .setting-item-heading:first-child {
+  padding-top: 0;
+  margin-top: 0;
+  border-top: none;
+}
+
+.super-tutor-settings .setting-item-heading .setting-item-name {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+/* Custom section descriptions - align with items */
+.super-tutor-opencode-migration-notice {
+  margin-bottom: var(--size-4-5);
+}
+
+/* Unified icon action buttons for settings */
+.super-tutor-settings-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.super-tutor-settings-action-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.super-tutor-settings-action-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.super-tutor-settings-delete-btn:hover {
+  color: var(--text-error);
+}
+
+.super-tutor-setting-validation {
+  font-size: var(--font-ui-smaller);
+  margin-top: -0.5em;
+  margin-bottom: 0.5em;
+}
+
+.super-tutor-setting-validation-error {
+  color: var(--text-error);
+}
+
+.super-tutor-setting-validation-warning {
+  color: var(--text-warning);
+}
+
+.super-tutor-settings-cli-path-input {
+  width: 100%;
+}
+
+.super-tutor-settings-cli-path-input.super-tutor-input-error {
+  border-color: var(--text-error);
+}
+
+/* Media folder input width */
+.super-tutor-settings-media-input {
+  width: 200px;
+}
+
+/* ── Shared settings panel layout (used by command, skill, and provider agent settings) ── */
+
+.super-tutor-sp-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 0 12px;
+}
+
+.super-tutor-sp-header-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.super-tutor-sp-empty-state {
+  padding: 20px;
+  text-align: center;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border-radius: 6px;
+  margin-top: 8px;
+}
+
+.super-tutor-sp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.super-tutor-sp-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px;
+  background: var(--background-secondary);
+  border-radius: 6px;
+}
+
+.super-tutor-sp-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-sp-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.super-tutor-sp-item-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.super-tutor-sp-item-name {
+  font-weight: 600;
+  font-family: var(--font-monospace);
+  color: var(--text-normal);
+}
+
+.super-tutor-sp-item-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.super-tutor-sp-item-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: 16px;
+  flex-shrink: 0;
+}
+
+/* Focus lives on the native switch input; keep the host's visible toggle ring. */
+.super-tutor-setting-toggle:focus-within {
+  outline: var(--toggle-s-border-width) solid var(--background-modifier-border-focus);
+}
+
+.modal .super-tutor-setting-toggle:focus-within {
+  outline-width: var(--toggle-border-width);
+}

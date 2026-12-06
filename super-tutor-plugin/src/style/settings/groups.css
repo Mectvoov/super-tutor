@@ -1,0 +1,269 @@
+/* Shared settings hierarchy; provider controls keep their existing behavior. */
+.super-tutor-settings .super-tutor-settings-group {
+  min-width: 0;
+  container-type: inline-size;
+  margin: 0 0 var(--size-4-5);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background: transparent;
+}
+
+.super-tutor-settings .super-tutor-settings-group > .setting-item-heading {
+  margin: 0;
+  padding: var(--size-4-4);
+  border: 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.super-tutor-settings .super-tutor-settings-group > .setting-item-heading .setting-item-name {
+  margin: 0;
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+}
+
+.super-tutor-settings-group-body {
+  min-width: 0;
+  padding: var(--size-4-4);
+}
+
+.super-tutor-settings .super-tutor-settings-group .setting-item:not(.setting-item-heading),
+:is(.super-tutor-agent-skill-modal, .super-tutor-env-snippet-modal) .setting-item {
+  margin: 0;
+  padding: var(--size-4-3) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.super-tutor-settings .super-tutor-settings-group .setting-item::before {
+  content: none;
+}
+
+.super-tutor-settings .super-tutor-settings-group-body > .setting-item:first-child {
+  padding-top: 0;
+}
+
+.super-tutor-settings .super-tutor-settings-group-body > .setting-item:last-child {
+  padding-bottom: 0;
+}
+
+.super-tutor-settings .setting-item-name,
+:is(.super-tutor-agent-skill-modal, .super-tutor-env-snippet-modal) .setting-item-name {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  color: var(--text-normal);
+}
+
+.super-tutor-settings .setting-item-description,
+.super-tutor-settings .super-tutor-sp-item-desc,
+:is(.super-tutor-agent-skill-modal, .super-tutor-env-snippet-modal) .setting-item-description {
+  margin-top: var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* Existing named subgroups retain outlines, without filled nested panels. */
+.super-tutor-settings :is(
+  .super-tutor-provider-model-picker-selected,
+  .super-tutor-provider-model-picker-catalog,
+  .super-tutor-env-snippets-container
+) {
+  min-width: 0;
+  margin-top: var(--size-4-3);
+  padding: var(--size-4-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: transparent;
+}
+
+.super-tutor-settings :is(
+  .super-tutor-snippet-label,
+  .super-tutor-provider-model-picker-selected-label,
+  .super-tutor-provider-model-picker-catalog-summary,
+  .super-tutor-provider-model-picker-catalog-title
+) {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-normal);
+}
+
+.super-tutor-settings :is(
+  .super-tutor-sp-header,
+  .super-tutor-snippet-header
+) {
+  margin: 0 0 var(--size-4-3);
+  padding: 0;
+  gap: var(--size-4-3);
+}
+
+.super-tutor-settings .super-tutor-provider-model-picker-summary {
+  padding-inline: 0;
+}
+
+.super-tutor-settings :is(
+  .super-tutor-sp-item,
+  .super-tutor-sp-empty-state,
+  .super-tutor-snippet-item,
+  .super-tutor-provider-model-picker-selected-row,
+  .super-tutor-provider-model-picker-list,
+  .super-tutor-provider-model-picker-row,
+  .super-tutor-provider-model-picker-row:hover
+),
+.super-tutor-settings :is(
+  .super-tutor-sp-item,
+  .super-tutor-snippet-item
+):hover {
+  background: transparent;
+}
+
+.super-tutor-settings :is(.super-tutor-sp-item, .super-tutor-snippet-item) {
+  padding: var(--size-4-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.super-tutor-settings .super-tutor-cli-installation {
+  margin: 0;
+}
+
+.super-tutor-settings .super-tutor-cli-installation-enablement .setting-item {
+  padding: 0;
+}
+
+/* Native host button defaults must not restore filled chrome. */
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button,
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:hover,
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:focus-visible,
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:active {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:hover,
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:focus-visible {
+  color: var(--text-normal);
+}
+
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:disabled,
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:disabled:hover,
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:disabled:focus-visible,
+:is(.setting-item.super-tutor-settings, .modal.super-tutor-agent-skill-modal, .modal.super-tutor-env-snippet-modal) button:disabled:active {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.super-tutor-settings button.super-tutor-settings-tab,
+.super-tutor-settings button.super-tutor-settings-provider-tab {
+  border-radius: 0;
+  font-size: var(--font-ui-small);
+  box-shadow: none;
+}
+
+/* Mouse focus stays on a clicked tab, so the underline must hold in every interaction state. */
+.super-tutor-settings button.super-tutor-settings-tab--active,
+.super-tutor-settings button.super-tutor-settings-provider-tab--active,
+.super-tutor-settings button.super-tutor-settings-tab--active:is(:hover, :focus, :active),
+.super-tutor-settings button.super-tutor-settings-provider-tab--active:is(:hover, :focus, :active) {
+  color: var(--text-normal);
+  box-shadow: inset 0 -2px var(--interactive-accent);
+}
+
+.super-tutor-settings .super-tutor-settings-tabs {
+  flex-wrap: wrap;
+  margin-inline-end: 0;
+}
+
+.super-tutor-settings .super-tutor-settings-group-body > :last-child {
+  margin-bottom: 0;
+}
+
+.super-tutor-settings .setting-item.super-tutor-settings-textarea {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.super-tutor-settings .setting-item.super-tutor-settings-textarea .setting-item-info {
+  margin-inline-end: 0;
+}
+
+.super-tutor-settings .setting-item.super-tutor-settings-textarea .setting-item-control {
+  width: 100%;
+}
+
+.super-tutor-settings .setting-item textarea {
+  min-width: 0;
+  width: 100%;
+}
+
+/* DeepSeek additional preset rows: YAML source and the read-only preset they extend. */
+.super-tutor-settings .super-tutor-deepseek-preset-plugins textarea {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  resize: vertical;
+  max-height: 480px;
+}
+
+.super-tutor-settings .super-tutor-deepseek-preset-plugins-error {
+  margin-top: var(--size-4-1);
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+}
+
+.super-tutor-settings .super-tutor-deepseek-preset-preview > summary {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+.super-tutor-settings .super-tutor-deepseek-preset-preview > pre {
+  max-height: 320px;
+  margin: var(--size-4-2) 0 0;
+  overflow: auto;
+  font-size: var(--font-ui-smaller);
+  user-select: text;
+}
+
+/* Pages without a heading still retain their existing visual boundaries. */
+.super-tutor-settings .super-tutor-settings-general > .setting-item {
+  padding: var(--size-4-4);
+  margin-bottom: var(--size-4-5);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background: transparent;
+}
+
+/* Installation cards stand on their own above the named provider groups. */
+.super-tutor-settings .super-tutor-settings-provider-content > .super-tutor-cli-installation-container {
+  margin-bottom: var(--size-4-5);
+}
+
+/* Disabled providers keep the installation card; their named groups collapse until enabled. */
+.super-tutor-settings .super-tutor-settings-provider-content--disabled > .super-tutor-settings-group {
+  display: none;
+}
+
+.super-tutor-settings .super-tutor-settings-provider-tabs {
+  gap: 2px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: var(--size-4-4);
+}
+
+.super-tutor-settings button.super-tutor-settings-provider-tab {
+  padding: 8px 14px;
+}

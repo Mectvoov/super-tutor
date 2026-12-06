@@ -1,5 +1,7 @@
 # Phase 7 — Authoritative Functional Gap & Verification Register (`G-01` – `G-16`, `V-01` – `V-04`)
 
+Phase 8 review: the isolated production-host smoke passed the basic Obsidian lifecycle checks. V-01 remains open for complete product workflows. Backup credential preservation and interrupted restore recovery received their own regression coverage. See [Phase 8 acceptance](PHASE_8_FINAL_ACCEPTANCE_REPORT.md).
+
 > **Reviewed Baseline**: `990a4fac842da5e78e4a1ff910771330d9d68187` → **Phase 7 Closure Commits**: `ec72fb7`, `fbdfc8b`, `510341e`, `1d00b54`, plus final Phase 7 report commit.  
 > **Classification Labels Used**: `NOT IMPLEMENTED` | `PARTIALLY IMPLEMENTED` | `IMPLEMENTED` | `PRODUCTION INTEGRATED` | `SIMULATED VERIFIED` | `LIVE VERIFIED` | `BLOCKED`
 

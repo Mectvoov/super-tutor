@@ -1,5 +1,7 @@
 # Super Tutor — DeepTutor v1.7.5 Functional Parity Matrix
 
+Phase 8 acceptance is tracked separately from implementation parity. Basic desktop lifecycle is verified. Complete learning, collaboration, and restore UI workflows remain open. See [Phase 8 acceptance](PHASE_8_FINAL_ACCEPTANCE_REPORT.md).
+
 > **Classification Labels**: `NOT IMPLEMENTED` | `PARTIALLY IMPLEMENTED` | `IMPLEMENTED` | `PRODUCTION INTEGRATED` | `SIMULATED VERIFIED` | `LIVE VERIFIED` | `BLOCKED`
 
 | Domain | DeepTutor v1.7.5 Capability | Super Tutor Production Implementation | Status Classification | Verification Evidence | Notes / External Dependency |

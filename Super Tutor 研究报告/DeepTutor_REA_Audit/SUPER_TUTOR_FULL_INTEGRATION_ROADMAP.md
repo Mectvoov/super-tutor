@@ -1,5 +1,7 @@
 # Super Tutor — Full DeepTutor v1.7.5 Integration Roadmap & Feature Tracking Matrix
 
+Phase 7 is accepted as the implementation baseline. Phase 8 release candidate work is documented in the [Phase 8 acceptance report](PHASE_8_FINAL_ACCEPTANCE_REPORT.md). Phase 9 awaits final review.
+
 > **Strategy**: Complete functional integration of **all DeepTutor v1.7.5 capabilities** into the Obsidian desktop plugin [`super-tutor-plugin/`](file:///Users/mectvoov/Desktop/me/obsidian/ST/super-tutor-plugin) (TypeScript, MIT), preserving 100% of Super Tutor Phase A infrastructure (`core/`, `app/`, `features/`, `providers/`, 7 native AI providers, `.super-tutor/` storage) and avoiding unnecessary Python/Next.js/Electron server duplication. Heavy or non-JS capabilities use explicit, opt-in isolated sidecar/service adapters.  
 > **Evidence Base**: Reports 1–7 ([`DeepTutor_REA_Audit/`](file:///Users/mectvoov/Desktop/me/obsidian/ST/Super%20Tutor%20%E7%A9%B6%E6%8A%A5%E5%91%8A/DeepTutor_REA_Audit)).  
 > **Rule**: Build complete functional coverage first (Phases 1–8); consolidate and optimize afterward (Phase 9).

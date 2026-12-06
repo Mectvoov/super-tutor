@@ -13,9 +13,14 @@ import {
   ObsidianVaultSource,
 } from '@/app/knowledge/ObsidianVaultSource';
 import { SourceGroundingService } from '@/app/knowledge/SourceGroundingService';
+import type { TutorModelExecutor } from '@/app/learning/AdaptiveTutorService';
+import { AssessmentLedger } from '@/app/learning/AssessmentLedger';
+import { LearningEngineCoordinator } from '@/app/learning/LearningEngineCoordinator';
+import { LearningPathStore } from '@/app/learning/LearningPathStore';
 import { LearnerMemoryStore } from '@/app/memory/LearnerMemoryStore';
 import { MemoryConsolidator } from '@/app/memory/MemoryConsolidator';
 import { MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
+import { PracticeBankService } from '@/app/review/PracticeBankService';
 import { TutorRuntimeStateStore } from '@/app/storage/TutorRuntimeStateStore';
 import { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrator';
 import type { SharedAppStorage } from '@/core/bootstrap/storage';
@@ -37,6 +42,7 @@ import type {
   PartnerGroupApprovalItem,
   TutorAgentsManagementPort,
   TutorKnowledgeManagementPort,
+  TutorLearningManagementPort,
   TutorMemoryManagementPort,
   TutorRuntimeServices,
 } from '@/features/chat/ChatFeatureHost';
@@ -52,6 +58,7 @@ export interface TutorRuntimeComposition {
   readonly knowledgeBases: KnowledgeBaseManager;
   readonly ragService: HybridRetrievalService;
   readonly sourceGrounding: SourceGroundingService;
+  readonly learningEngine: LearningEngineCoordinator;
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
   readonly providerHealthTracker: ProviderHealthTracker;
@@ -214,6 +221,12 @@ function createDefaultModuleRegistry(): ModuleRegistry {
     requires: ['obsidian-knowledge'],
     tools: ['claudian_read_source'],
   });
+  registry.register({
+    id: 'learning-engine',
+    name: 'Learning Engine, Mastery & 3 SRS Schedulers',
+    description: 'Curriculum DAG, MasteryEngine, TutorPolicy, Assessment & Adaptive/SM-2/Flashcard SRS',
+    requires: ['memory-l1-l3', 'hybrid-rag'],
+  });
   registry.validateDependencyGraph();
   return registry;
 }
@@ -241,6 +254,7 @@ export async function createTutorRuntimeComposition(options: {
   readonly getFallbackProviders?: () => readonly FallbackProviderCandidate[];
   readonly vaultPort?: ObsidianVaultPort;
   readonly vaultConfigDir?: string;
+  readonly tutorModelExecutor?: TutorModelExecutor;
 }): Promise<TutorRuntimeComposition> {
   const stateStore = new TutorRuntimeStateStore(options.storage.getAdapter());
   const persisted = await stateStore.load();
@@ -263,6 +277,63 @@ export async function createTutorRuntimeComposition(options: {
   const ragService = new HybridRetrievalService(knowledgeBases);
   const sourceGrounding = new SourceGroundingService(vaultSource, knowledgeBases);
 
+  const learningPathStore = new LearningPathStore(options.storage.getAdapter());
+  const assessmentLedger = new AssessmentLedger(options.storage.getAdapter());
+  const practiceBank = new PracticeBankService(options.storage.getAdapter());
+  const tutorModelExecutor: TutorModelExecutor = options.tutorModelExecutor ?? (async ({
+    systemPrompt,
+    userPrompt,
+    signal,
+  }) => {
+    const providerId = ProviderRegistry.resolveSettingsProviderId(options.providerHost.settings);
+    const modelPolicy = ProviderRegistry.getModelPolicy(providerId);
+    const defaultModel = modelPolicy.getDefaultModel?.(options.providerHost.settings) ?? undefined;
+    const backend = ProviderRegistry.createExecutionBackend(options.providerHost, providerId);
+    const session = backend.createSession({
+      lifecycle: 'ephemeral',
+      nativePersistence: 'provider-default',
+      workingDirectory: options.providerHost.workingDirectory ?? '.',
+      interactionPort: SUBAGENT_PASSIVE_INTERACTION_PORT,
+    });
+    const runSignal = signal ?? new AbortController().signal;
+    const run = session.execute({
+      inputId: `tutor-learn-${Date.now()}`,
+      input: [{ type: 'text', text: userPrompt }],
+      configuration: {
+        ...(defaultModel ? { model: defaultModel } : {}),
+        systemInstructions: {
+          kind: 'main-agent',
+          instructions: systemPrompt,
+        },
+      },
+      toolPolicy: { kind: 'passive' },
+      signal: runSignal,
+    });
+    let text = '';
+    try {
+      for await (const ev of run.events) {
+        if (ev.type === 'text_delta') {
+          text += ev.text;
+        } else if (ev.type === 'execution_error') {
+          throw new Error(ev.message);
+        }
+      }
+    } finally {
+      await session.dispose();
+    }
+    return text.trim();
+  });
+  const learningEngine = new LearningEngineCoordinator(
+    options.storage.getAdapter(),
+    learningPathStore,
+    assessmentLedger,
+    practiceBank,
+    tutorModelExecutor,
+    ragService,
+    memoryTraces,
+  );
+  await learningEngine.load();
+
   const moduleRegistry = createDefaultModuleRegistry();
   const capabilityRegistry = createDefaultCapabilityRegistry();
   capabilityRegistry.register({
@@ -274,6 +345,19 @@ export async function createTutorRuntimeComposition(options: {
       return {
         name: 'knowledge_context',
         content: `vault_notes=${noteCount}, knowledge_bases=${kbCount}`,
+      };
+    },
+  });
+  capabilityRegistry.register({
+    id: 'mastery-learning',
+    runtimeSnapshot: () => {
+      const topics = learningPathStore.listTopics();
+      if (topics.length === 0) return null;
+      const primary = topics[0];
+      const next = learningEngine.getNextObjective(primary.id);
+      return {
+        name: 'mastery_learning',
+        content: `topic=${primary.goal.title}, next_action=${next.action}${next.objective ? `, objective=${next.objective.title}` : ''}`,
       };
     },
   });
@@ -438,12 +522,39 @@ export async function createTutorRuntimeComposition(options: {
     verifyEvidence: (evidenceId) => sourceGrounding.verifyEvidence(evidenceId),
   };
 
+  const learningManagement: TutorLearningManagementPort = {
+    listTopics: () => learningEngine.pathStore.listTopics(),
+    createCurriculumDraft: (input) => learningEngine.createCurriculumDraft(input),
+    commitCurriculumDraft: (draftId, expectedDigest) =>
+      learningEngine.commitCurriculumDraft(draftId, expectedDigest),
+    getNextObjective: (topicId) => learningEngine.getNextObjective(topicId),
+    evaluateTopicMastery: (topicId) => learningEngine.evaluateTopicMastery(topicId),
+    setLearnerOverride: (topicId, kpId, enabled) =>
+      learningEngine.setLearnerOverride(topicId, kpId, enabled),
+    getPendingCard: (topicId) => learningEngine.getPendingCard(topicId),
+    submitQuestionAnswer: (topicId, interactionId, userAnswer) =>
+      learningEngine.submitQuestionAnswer({ topicId, interactionId, userAnswer }),
+    listAdaptiveReviewQueue: (topicId) => learningEngine.listAdaptiveReviewQueue(topicId),
+    addTeachingPreference: (topicId, text) => learningEngine.addTeachingPreference(topicId, {
+      kind: 'preference',
+      text,
+      source: 'system_observation',
+    }),
+    listDuePracticeQuestions: () => learningEngine.practiceBank.getDueQueue(),
+    reviewPracticeQuestion: (questionId, rating) =>
+      learningEngine.reviewPracticeQuestion(questionId, rating),
+    listDueNoteFlashcards: () => learningEngine.listNoteFlashcards(true),
+    reviewNoteFlashcard: (cardId, remembered) =>
+      learningEngine.reviewNoteFlashcard(cardId, remembered),
+    exportFlashcardsAnkiTsv: () => learningEngine.exportFlashcardsAnkiTsv(),
+  };
+
   const services: TutorRuntimeServices = {
     moduleRegistry,
     capabilityRegistry,
     providerHealthTracker,
     orchestrator,
-    defaultCapabilityIds: ['tutor-runtime', 'knowledge-rag'],
+    defaultCapabilityIds: ['tutor-runtime', 'knowledge-rag', 'mastery-learning'],
     contextCompaction: DEFAULT_CONTEXT_COMPACTION,
     getFallbackProviders: () => options.getFallbackProviders?.() ?? [],
     contextPersistence: {
@@ -457,6 +568,7 @@ export async function createTutorRuntimeComposition(options: {
     agentsManagement,
     memoryManagement,
     knowledgeManagement,
+    learningManagement,
     consultSubagent: (conversationId, args, signal, turnId) =>
       subagentDelegation.consult({
         parentConversationId: conversationId,
@@ -587,6 +699,7 @@ export async function createTutorRuntimeComposition(options: {
     knowledgeBases,
     ragService,
     sourceGrounding,
+    learningEngine,
     moduleRegistry,
     capabilityRegistry,
     providerHealthTracker,

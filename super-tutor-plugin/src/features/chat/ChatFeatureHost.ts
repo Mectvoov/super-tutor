@@ -1,4 +1,9 @@
 import type { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrator';
+import type {
+  BoundedSemanticVerdict,
+  DeterministicGradeOutcome,
+  InteractiveQuestionCard,
+} from '@/core/assessment/DeterministicGrader';
 import type { CapabilityRegistry } from '@/core/capabilities/CapabilityRegistry';
 import type { RagPipelineId } from '@/core/knowledge/Bm25RrfRetriever';
 import type {
@@ -11,6 +16,14 @@ import type {
   ParserEngineStatus,
 } from '@/core/knowledge/KnowledgeBaseTypes';
 import type { KnowledgeScopePolicy } from '@/core/knowledge/ScopePolicy';
+import type {
+  CurriculumDraft,
+  LearningGoal,
+  LearningTopic,
+  TopicSource,
+} from '@/core/learning/CurriculumModels';
+import type { MasteryEvaluation } from '@/core/learning/MasteryEngine';
+import type { NextObjectiveDecision } from '@/core/learning/TutorPolicy';
 import type {
   ConsolidationMode,
   ConsolidationRunRecord,
@@ -26,6 +39,9 @@ import type {
 } from '@/core/prompt/ContextCompactor';
 import type { ProviderHealthTracker } from '@/core/providers/ProviderHealthTracker';
 import type { ProviderId } from '@/core/providers/types';
+import type { AdaptiveReviewQueueItem } from '@/core/review/AdaptiveExponentialSrs';
+import type { NoteFlashcardItem } from '@/core/review/NoteFlashcardSrs';
+import type { Sm2Rating } from '@/core/review/Sm2Scheduler';
 import type {
   SessionToolConsultSubagentArgs,
   SessionToolConsultSubagentResult,
@@ -251,6 +267,37 @@ export interface TutorKnowledgeManagementPort {
   verifyEvidence(evidenceId: string): Promise<EvidenceVerificationResult>;
 }
 
+export interface TutorPracticeQuestionSummary {
+  readonly questionId: string;
+  readonly prompt: string;
+  readonly referenceAnswer: string;
+}
+
+export interface TutorLearningManagementPort {
+  listTopics(): readonly LearningTopic[];
+  createCurriculumDraft(input: {
+    readonly goal: LearningGoal;
+    readonly sources: readonly TopicSource[];
+  }): Promise<CurriculumDraft>;
+  commitCurriculumDraft(draftId: string, expectedDigest?: string): Promise<LearningTopic>;
+  getNextObjective(topicId: string): NextObjectiveDecision;
+  evaluateTopicMastery(topicId: string): readonly MasteryEvaluation[];
+  setLearnerOverride(topicId: string, kpId: string, enabled: boolean): Promise<void>;
+  getPendingCard(topicId: string): InteractiveQuestionCard | null;
+  submitQuestionAnswer(topicId: string, interactionId: string, userAnswer: string): Promise<{
+    readonly finalResult: 'correct' | 'partial' | 'incorrect' | 'ungraded';
+    readonly deterministic: DeterministicGradeOutcome;
+    readonly semantic?: BoundedSemanticVerdict;
+  }>;
+  listAdaptiveReviewQueue(topicId: string): readonly AdaptiveReviewQueueItem[];
+  addTeachingPreference(topicId: string, text: string): Promise<void>;
+  listDuePracticeQuestions(): readonly TutorPracticeQuestionSummary[];
+  reviewPracticeQuestion(questionId: string, rating: Sm2Rating): Promise<void>;
+  listDueNoteFlashcards(): readonly NoteFlashcardItem[];
+  reviewNoteFlashcard(cardId: string, remembered: boolean): Promise<NoteFlashcardItem>;
+  exportFlashcardsAnkiTsv(): string;
+}
+
 export interface TutorRuntimeServices {
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
@@ -265,6 +312,7 @@ export interface TutorRuntimeServices {
   readonly agentsManagement?: TutorAgentsManagementPort;
   readonly memoryManagement?: TutorMemoryManagementPort;
   readonly knowledgeManagement?: TutorKnowledgeManagementPort;
+  readonly learningManagement?: TutorLearningManagementPort;
   consultSubagent(
     conversationId: string,
     args: SessionToolConsultSubagentArgs,

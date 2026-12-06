@@ -1,0 +1,228 @@
+import { type App, Modal, Notice } from 'obsidian';
+
+import type { CurriculumDraft } from '@/core/learning/CurriculumModels';
+import type { Sm2Rating } from '@/core/review/Sm2Scheduler';
+import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
+
+/**
+ * Obsidian-native Learning Dashboard Modal:
+ * - Learning path creation & 2-phase curriculum preview/commit
+ * - Knowledge point navigation & mastery progress (system vs learner override)
+ * - Interactive question card submission & assessment feedback
+ * - Wrong-answer management & all 3 review queues (Mastery Path, Practice SM-2, Notes Flashcards)
+ * - Teaching preferences management
+ */
+export class TutorLearningModal extends Modal {
+  private selectedTopicId: string | null = null;
+  private pendingDraft: CurriculumDraft | null = null;
+  private feedbackText = '';
+
+  constructor(
+    app: App,
+    private readonly port: TutorLearningManagementPort,
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    this.render();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+
+  private render(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl('h2', { text: 'Learning dashboard and mastery path' });
+
+    if (this.feedbackText) {
+      contentEl.createEl('p', { text: this.feedbackText });
+    }
+
+    // 1. Create Learning Path & 2-Phase Curriculum Preview
+    contentEl.createEl('h3', { text: 'Create learning path' });
+    const createRow = contentEl.createDiv();
+    const titleInput = createRow.createEl('input', {
+      attr: { type: 'text', placeholder: 'Learning goal title' },
+    });
+    const descInput = createRow.createEl('input', {
+      attr: { type: 'text', placeholder: 'Goal description or source outline' },
+    });
+    const previewBtn = createRow.createEl('button', { text: 'Preview curriculum', attr: { type: 'button' } });
+    previewBtn.addEventListener('click', () => {
+      const title = titleInput.value.trim();
+      if (!title) return;
+      void this.port.createCurriculumDraft({
+        goal: {
+          id: title.toLowerCase().replace(/[^a-z0-9_-]+/g, '-'),
+          title,
+          description: descInput.value.trim() || title,
+          teachingStrategy: 'teach_first',
+        },
+        sources: descInput.value.trim()
+          ? [{ id: 'src-goal', kind: 'goal', title, content: descInput.value.trim(), mustCover: true }]
+          : [],
+      }).then(draft => {
+        this.pendingDraft = draft;
+        this.render();
+      });
+    });
+
+    if (this.pendingDraft) {
+      const draft = this.pendingDraft;
+      const previewBox = contentEl.createDiv();
+      previewBox.createEl('p', {
+        text: `Draft "${draft.goal.title}": ${draft.modules.length} module(s), ${draft.coverageReport.coveredSources}/${draft.coverageReport.totalSources} sources covered.`,
+      });
+      const confirmBtn = previewBox.createEl('button', { text: 'Confirm and save path', attr: { type: 'button' } });
+      confirmBtn.addEventListener('click', () => {
+        void this.port.commitCurriculumDraft(draft.draftId, draft.stateDigest).then(topic => {
+          this.pendingDraft = null;
+          this.selectedTopicId = topic.id;
+          new Notice(`Saved learning path "${topic.goal.title}".`);
+          this.render();
+        });
+      });
+    }
+
+    // 2. Topic Selector & Mastery Progress
+    const topics = this.port.listTopics();
+    if (!this.selectedTopicId && topics.length > 0) {
+      this.selectedTopicId = topics[0].id;
+    }
+
+    contentEl.createEl('h3', { text: 'Active learning paths' });
+    if (topics.length === 0) {
+      contentEl.createEl('p', { text: 'No learning paths yet. Create one above to begin.' });
+    } else {
+      const topicSelect = contentEl.createEl('select');
+      for (const topic of topics) {
+        const opt = topicSelect.createEl('option', {
+          text: `${topic.goal.title} (rev ${topic.revision})`,
+          attr: { value: topic.id },
+        });
+        if (topic.id === this.selectedTopicId) opt.selected = true;
+      }
+      topicSelect.addEventListener('change', () => {
+        this.selectedTopicId = topicSelect.value;
+        this.render();
+      });
+    }
+
+    if (this.selectedTopicId) {
+      const topicId = this.selectedTopicId;
+      const decision = this.port.getNextObjective(topicId);
+      contentEl.createEl('p', {
+        text: `Next policy step: ${decision.action}${decision.objective ? ` — ${decision.objective.title} (${decision.objective.knowledgeType})` : ''}.`,
+      });
+
+      const masteryList = this.port.evaluateTopicMastery(topicId);
+      const ul = contentEl.createEl('ul');
+      for (const m of masteryList) {
+        const li = ul.createEl('li', {
+          text: `${m.kpId}: ${Math.round(m.score * 100)}% (${m.status}, source: ${m.masterySource}) `,
+        });
+        const overrideBtn = li.createEl('button', {
+          text: m.masterySource === 'learner' ? 'Clear override' : 'Mark mastered',
+          attr: { type: 'button' },
+        });
+        overrideBtn.addEventListener('click', () => {
+          void this.port.setLearnerOverride(topicId, m.kpId, m.masterySource !== 'learner').then(() => {
+            this.render();
+          });
+        });
+      }
+
+      // 3. Interactive Question Card & Answer Submission
+      const pending = this.port.getPendingCard(topicId);
+      if (pending) {
+        contentEl.createEl('h3', { text: 'Active question card' });
+        contentEl.createEl('p', { text: pending.prompt });
+        const ansInput = contentEl.createEl('input', {
+          attr: { type: 'text', placeholder: 'Type your answer' },
+        });
+        const submitBtn = contentEl.createEl('button', { text: 'Submit answer', attr: { type: 'button' } });
+        submitBtn.addEventListener('click', () => {
+          void this.port.submitQuestionAnswer(topicId, pending.interactionId, ansInput.value).then(res => {
+            this.feedbackText = `Result: ${res.finalResult} (${res.semantic?.feedback ?? res.deterministic.explanation})`;
+            new Notice(this.feedbackText);
+            this.render();
+          });
+        });
+      }
+
+      // 4. Mastery Path Adaptive SRS Queue (Engine A)
+      const adaptiveQueue = this.port.listAdaptiveReviewQueue(topicId);
+      contentEl.createEl('h3', { text: 'Mastery path review queue' });
+      contentEl.createEl('p', {
+        text: adaptiveQueue.length === 0
+          ? 'No mastery reviews scheduled yet.'
+          : adaptiveQueue.slice(0, 5).map(q => `${q.kpId} (risk ${Math.round(q.forgettingRisk * 100)}%)`).join(' · '),
+      });
+
+      // 5. Teaching Preferences
+      contentEl.createEl('h3', { text: 'Teaching preferences' });
+      const prefRow = contentEl.createDiv();
+      const prefInput = prefRow.createEl('input', {
+        attr: { type: 'text', placeholder: 'Add teaching preference' },
+      });
+      const prefBtn = prefRow.createEl('button', { text: 'Save preference', attr: { type: 'button' } });
+      prefBtn.addEventListener('click', () => {
+        const text = prefInput.value.trim();
+        if (!text) return;
+        void this.port.addTeachingPreference(topicId, text).then(() => {
+          new Notice('Saved teaching preference.');
+          this.render();
+        });
+      });
+    }
+
+    // 6. Practice SM-2 Queue (Engine B)
+    contentEl.createEl('h3', { text: 'Practice review queue' });
+    const practiceDue = this.port.listDuePracticeQuestions();
+    if (practiceDue.length === 0) {
+      contentEl.createEl('p', { text: 'No due practice questions.' });
+    } else {
+      const q = practiceDue[0];
+      contentEl.createEl('p', { text: `${q.prompt} (answer: ${q.referenceAnswer})` });
+      const ratingRow = contentEl.createDiv();
+      const ratings: readonly Sm2Rating[] = ['again', 'hard', 'good', 'easy'];
+      for (const rating of ratings) {
+        const btn = ratingRow.createEl('button', { text: rating, attr: { type: 'button' } });
+        btn.addEventListener('click', () => {
+          void this.port.reviewPracticeQuestion(q.questionId, rating).then(() => {
+            this.render();
+          });
+        });
+      }
+    }
+
+    // 7. Notes Flashcards SRS (Engine C) & Anki Export
+    contentEl.createEl('h3', { text: 'Notes flashcards' });
+    const cards = this.port.listDueNoteFlashcards();
+    if (cards.length === 0) {
+      contentEl.createEl('p', { text: 'No due note flashcards.' });
+    } else {
+      const card = cards[0];
+      contentEl.createEl('p', { text: `${card.front} -> ${card.back}` });
+      const cardRow = contentEl.createDiv();
+      const remBtn = cardRow.createEl('button', { text: 'Remembered', attr: { type: 'button' } });
+      remBtn.addEventListener('click', () => {
+        void this.port.reviewNoteFlashcard(card.cardId, true).then(() => this.render());
+      });
+      const forgBtn = cardRow.createEl('button', { text: 'Forgotten', attr: { type: 'button' } });
+      forgBtn.addEventListener('click', () => {
+        void this.port.reviewNoteFlashcard(card.cardId, false).then(() => this.render());
+      });
+    }
+    const exportAnkiBtn = contentEl.createEl('button', { text: 'Export Anki tsv', attr: { type: 'button' } });
+    exportAnkiBtn.addEventListener('click', () => {
+      const tsv = this.port.exportFlashcardsAnkiTsv();
+      this.feedbackText = `Exported ${tsv.split('\n').length - 4} flashcard(s) to Anki TSV.`;
+      new Notice(this.feedbackText);
+      this.render();
+    });
+  }
+}

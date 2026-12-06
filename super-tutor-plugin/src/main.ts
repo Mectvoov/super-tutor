@@ -56,6 +56,7 @@ import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
 import { TutorKnowledgeModal } from './features/knowledge/TutorKnowledgeModal';
+import { TutorLearningModal } from './features/learning/TutorLearningModal';
 import { TutorMemoryModal } from './features/memory/TutorMemoryModal';
 import { PartnerGroupApprovalModal } from './features/partner-groups/PartnerGroupApprovalModal';
 import { TutorAgentsModal } from './features/partner-groups/TutorAgentsModal';
@@ -222,6 +223,16 @@ export default class ClaudianPlugin extends Plugin {
         callback: () => {
           if (this.tutorRuntime.services.knowledgeManagement) {
             new TutorKnowledgeModal(this.app, this.tutorRuntime.services.knowledgeManagement).open();
+          }
+        },
+      });
+
+      this.addCommand({
+        id: 'learning-dashboard',
+        name: 'Open learning dashboard and mastery path',
+        callback: () => {
+          if (this.tutorRuntime.services.learningManagement) {
+            new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement).open();
           }
         },
       });

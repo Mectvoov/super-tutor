@@ -46,6 +46,7 @@ import type {
   PartnerProfileRecord,
   ProjectedCalendarItem,
   RestorePreviewReport,
+  RestoreResult,
   SidecarHealthCheckResult,
   TaskBoardItem,
   TaskStatus,
@@ -473,7 +474,7 @@ export interface TutorPlatformManagementPort {
   applyRestore(
     manifest: BackupSnapshotManifest,
     auth: { readonly authorized: boolean },
-  ): Promise<{ readonly restoredCount: number }>;
+  ): Promise<RestoreResult>;
   runDoctor(): DoctorReport;
 }
 

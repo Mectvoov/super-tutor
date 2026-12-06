@@ -5,6 +5,7 @@ import {
   PlatformOperationsService,
   redactCredentials,
 } from '@/app/platform/PlatformOperationsService';
+import { computeContentDigestHex } from '@/core/knowledge/ScopePolicy';
 import { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 
 function createMemAdapter(initial: Record<string, string> = {}): MemoryFileAdapter & { files: Map<string, string> } {
@@ -19,6 +20,7 @@ function createMemAdapter(initial: Record<string, string> = {}): MemoryFileAdapt
     },
     write: async (p, c) => { files.set(p, c); },
     mkdir: async () => undefined,
+    remove: async (p) => { files.delete(p); },
   };
 }
 
@@ -77,4 +79,77 @@ describe('Phase 6.6-6.9 PlatformOperations (CLI/URI, Modules, Backup/Restore, Se
     expect(report.checks.some(c => c.id === 'modules-dag' && c.status === 'pass')).toBe(true);
     expect(report.checks.some(c => c.id === 'security-vault-scope' && c.status === 'pass')).toBe(true);
   });
+});
+
+describe('Phase 8 backup and restore integrity', () => {
+  const settings = '.super-tutor/settings.json';
+  const personal = 'Personal/Diary.md';
+  const sample = {
+    apiKeys: ['opaque-fixture-key', 'short'],
+    environmentVariables: 'PROVIDER_CREDENTIAL=arbitrary-fixture-value',
+    providers: { service: { apiKey: 'special fixture', enabled: true } },
+  };
+
+  it('excludes credential values, retains current credentials, and identifies missing credentials', async () => {
+    const adapter = createMemAdapter({ [settings]: JSON.stringify(sample), [personal]: 'private fixture' });
+    const ops = new PlatformOperationsService(adapter, new ModuleRegistry());
+    const backup = await ops.createBackupSnapshot([settings]);
+    for (const value of ['opaque-fixture-key', 'arbitrary-fixture-value', 'special fixture', 'short']) {
+      expect(JSON.stringify(backup)).not.toContain(value);
+    }
+    const existing = {
+      apiKeys: ['current-key'],
+      providers: { service: { apiKey: 'current service', enabled: false }, newer: { apiKey: 'new credential' } },
+    };
+    await adapter.write(settings, JSON.stringify(existing));
+    const preview = await ops.previewRestore(backup);
+    expect(preview.credentialsRequiringReauthorization).toEqual([{ path: settings, field: 'environmentVariables' }]);
+    const result = await ops.applyRestore(backup, { authorized: true });
+    expect(result.credentialsRequiringReauthorization).toEqual(preview.credentialsRequiringReauthorization);
+    const restored = await adapter.read(settings);
+    expect(JSON.parse(restored)).toEqual({
+      ...existing,
+      providers: { ...existing.providers, service: { apiKey: 'current service', enabled: true } },
+    });
+    expect(restored).not.toContain('[REDACTED]');
+    expect(await adapter.read(personal)).toBe('private fixture');
+  });
+
+  it('resumes an interrupted authorized restore before loading persisted modules', async () => {
+    const a = '.super-tutor/platform/calendar.json';
+    const b = '.super-tutor/platform/tasks.json';
+    const adapter = createMemAdapter({ [a]: 'before-a', [b]: 'before-b', [personal]: 'private fixture' });
+    const ops = new PlatformOperationsService(adapter, new ModuleRegistry());
+    const backup = await ops.createBackupSnapshot([a, b]);
+    await adapter.write(a, 'after-a');
+    await adapter.write(b, 'after-b');
+    const originalWrite = adapter.write;
+    const write = vi.spyOn(adapter, 'write').mockImplementation(async (path, content) => {
+      if (path === b) throw new Error('interrupted restore');
+      await originalWrite(path, content);
+    });
+    await expect(ops.applyRestore(backup, { authorized: true })).rejects.toThrow('interrupted restore');
+    write.mockRestore();
+    const restarted = new PlatformOperationsService(adapter, new ModuleRegistry());
+    await restarted.load();
+    expect(await adapter.read(a)).toBe('before-a');
+    expect(await adapter.read(b)).toBe('before-b');
+    expect(await adapter.read(personal)).toBe('private fixture');
+    expect([...adapter.files.keys()].sort()).toEqual([a, b, personal].sort());
+  });
+
+  it.each(['.super-tutor//settings.json', '.super-tutor/../Personal/Diary.md', 'Personal/Diary.md'])(
+    'rejects a noncanonical or out-of-scope path even with a matching checksum (%s)',
+    async (path) => {
+      const adapter = createMemAdapter({ [settings]: '{}', [personal]: 'private fixture' });
+      const ops = new PlatformOperationsService(adapter, new ModuleRegistry());
+      const backup = await ops.createBackupSnapshot([settings]);
+      const files = { [path]: 'untrusted fixture' };
+      const checksumHex = await computeContentDigestHex(JSON.stringify([[path, files[path]]]));
+      const invalid = { ...backup, files, checksumHex, totalBytes: files[path].length };
+      await expect(ops.applyRestore(invalid, { authorized: true })).rejects.toThrow(/path/i);
+      expect(await adapter.read(personal)).toBe('private fixture');
+      expect(adapter.files.has(path) && path !== personal).toBe(false);
+    },
+  );
 });

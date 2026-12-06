@@ -2,9 +2,11 @@ import { Notice, type Plugin } from 'obsidian';
 
 import type { SharedAppStorage } from '@/core/bootstrap/storage';
 import { getInstallationKey, type InstallationKey } from '@/core/device/InstallationKey';
+import { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 import { VaultFileAdapter } from '@/core/storage/VaultFileAdapter';
 import type { ClaudianSettings } from '@/core/types';
 
+import { PlatformOperationsService } from '../platform/PlatformOperationsService';
 import { ProjectStore } from '../projects/ProjectStore';
 import { ClaudianSettingsStorage, type StoredClaudianSettings } from '../settings/ClaudianSettingsStorage';
 import { ConversationPersistenceStore } from './ConversationPersistenceStore';
@@ -31,6 +33,7 @@ export class SharedStorageService implements SharedAppStorage {
   }
 
   async initialize(): Promise<{ claudian: Record<string, unknown> }> {
+    await new PlatformOperationsService(this.adapter, new ModuleRegistry()).recoverPendingRestore();
     // Settings and session recovery touch separate files. Join both even if settings fail.
     const [settings] = await Promise.allSettled([
       this.claudianSettings.load(),

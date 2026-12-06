@@ -209,6 +209,16 @@ export interface BackupSnapshotManifest {
   readonly files: Readonly<Record<string, string>>;
 }
 
+export interface RestoreCredentialRequirement {
+  readonly path: string;
+  readonly field: string;
+}
+
+export interface RestoreResult {
+  readonly restoredCount: number;
+  readonly credentialsRequiringReauthorization: readonly RestoreCredentialRequirement[];
+}
+
 export interface RestorePreviewReport {
   readonly backupId: string;
   readonly schemaVersion: number;
@@ -216,6 +226,7 @@ export interface RestorePreviewReport {
   readonly filesToCreate: readonly string[];
   readonly filesToOverwrite: readonly string[];
   readonly integrityErrors: readonly string[];
+  readonly credentialsRequiringReauthorization: readonly RestoreCredentialRequirement[];
 }
 
 // 6.9 Diagnostics & Doctor

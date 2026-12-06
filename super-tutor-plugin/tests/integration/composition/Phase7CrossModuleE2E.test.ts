@@ -3,9 +3,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PlatformOperationsService } from '@/app/platform/PlatformOperationsService';
 import { createTutorRuntimeComposition } from '@/composition/TutorRuntimeComposition';
+import { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 import type { ProviderHost } from '@/core/providers/ProviderHost';
-import type { VaultFileAdapter } from '@/core/storage/VaultFileAdapter';
+import { VaultFileAdapter } from '@/core/storage/VaultFileAdapter';
 
 const tmpDirs: string[] = [];
 
@@ -166,6 +168,8 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
 
     const snapshot = await pm.createBackupSnapshot();
     expect(snapshot.fileCount).toBeGreaterThanOrEqual(5);
+    expect(snapshot.files['.super-tutor/platform/tasks.json']).toContain('Finish Calculus exercises');
+    expect(snapshot.files['.super-tutor/profiles/alice/platform/tasks.json']).toContain('Alice-only physics task');
     expect(Object.keys(snapshot.files).every(k => k.startsWith('.super-tutor/'))).toBe(true);
     expect(Object.keys(snapshot.files)).not.toContain('Personal/Diary.md');
     expect(snapshot.files['.super-tutor/platform/secret-test.json']).not.toContain('sk-supersecretkey1234567890');
@@ -185,7 +189,15 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
     // 4. Restart recovery: fresh composition instance recovers persisted topics & tasks
     const restarted = await createComposition();
     expect(restarted.services.learningManagement!.listTopics()).toHaveLength(1);
-    expect(restarted.services.platformManagement!.listTasks().map(t => t.title)).toEqual(['Finish Calculus exercises']);
+    const restartedPlatform = restarted.services.platformManagement!;
+    expect(restartedPlatform.listTasks().map(t => t.title)).toEqual(['Finish Calculus exercises']);
+    await restartedPlatform.switchLearnerProfile('alice');
+    const aliceRestart = await createComposition();
+    expect(aliceRestart.services.platformManagement!.getActiveProfile().id).toBe('alice');
+    expect(aliceRestart.services.platformManagement!.listTasks().map(t => t.title)).toEqual(['Alice-only physics task']);
+    expect((await aliceRestart.services.readMemory!({ slot: 'preferences' }, ac.signal)).content).not.toContain('geometric intuition');
+    await aliceRestart.services.platformManagement!.switchLearnerProfile('default');
+    expect(await adapter.read('Personal/Diary.md')).toBe('Private personal note');
 
     // 5. G-14: Production enforcement of module activation / deactivation
     await restarted.services.platformManagement!.setModuleEnabled('memory-l1-l3', false);
@@ -200,4 +212,21 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
     const writeAllowed = await restarted.services.writeMemory!({ text: 'Allowed after re-enable' }, ac.signal);
     expect(writeAllowed.status).toBe('written');
   });
+});
+
+it('refuses linked backup and restore targets without reading or writing the personal note', async () => {
+  const { adapter, root } = createTempAdapter();
+  const target = '.super-tutor/platform/tasks.json';
+  await adapter.write(target, '[]');
+  await adapter.write('Personal/Diary.md', 'personal fixture');
+  const desktopAdapter = new VaultFileAdapter({
+    vault: { adapter: { ...adapter, getBasePath: () => root } },
+  } as unknown as ConstructorParameters<typeof VaultFileAdapter>[0]);
+  const service = new PlatformOperationsService(desktopAdapter, new ModuleRegistry());
+  const snapshot = await service.createBackupSnapshot([target]);
+  fs.unlinkSync(path.join(root, target));
+  fs.symlinkSync(path.join(root, 'Personal/Diary.md'), path.join(root, target));
+  await expect(service.createBackupSnapshot([target])).rejects.toThrow(/link/i);
+  await expect(service.applyRestore(snapshot, { authorized: true })).rejects.toThrow(/link/i);
+  expect(await adapter.read('Personal/Diary.md')).toBe('personal fixture');
 });

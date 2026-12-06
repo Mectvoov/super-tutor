@@ -22,6 +22,8 @@ export class TutorPlatformModal extends Modal {
   private calendarView: CalendarViewMode = 'week';
   private outputText = '';
   private lastBackup: BackupSnapshotManifest | null = null;
+  private backupBusy = false;
+  private locallyCreatedBackup = false;
   private lastRestorePreview: RestorePreviewReport | null = null;
 
   constructor(
@@ -258,39 +260,93 @@ export class TutorPlatformModal extends Modal {
     }
   }
 
+  private async runBackupAction(action: () => Promise<void>): Promise<void> {
+    if (this.backupBusy) return;
+    this.backupBusy = true;
+    this.render();
+    try {
+      await action();
+    } catch {
+      this.outputText = 'Backup or restore did not complete. Check the snapshot and reload the plugin before retrying.';
+      new Notice(this.outputText);
+    } finally {
+      this.backupBusy = false;
+      if (this.contentEl.isConnected) this.render();
+    }
+  }
+
   private renderBackupTab(contentEl: HTMLElement): void {
     const bar = contentEl.createDiv();
-    const bkpBtn = bar.createEl('button', { text: 'Create backup snapshot', attr: { type: 'button' } });
-    bkpBtn.addEventListener('click', () => {
-      void this.port.createBackupSnapshot().then(snap => {
-        this.lastBackup = snap;
+    const button = (text: string, action: () => void) => {
+      const el = bar.createEl('button', { text, attr: { type: 'button' } });
+      el.disabled = this.backupBusy;
+      el.addEventListener('click', action);
+    };
+    const preview = async (snap: BackupSnapshotManifest) => {
+      this.lastBackup = null;
+      this.lastRestorePreview = null;
+      const report = await this.port.previewRestore(snap);
+      this.lastRestorePreview = report;
+      if (report.checksumValid && !report.integrityErrors.length) this.lastBackup = snap;
+      const lines = [
+        `Restore preview: create ${report.filesToCreate.length}, overwrite ${report.filesToOverwrite.length}`,
+        ...report.integrityErrors,
+        ...report.credentialsRequiringReauthorization.map(({ path, field }) => `Reauthorize: ${path} (${field})`),
+      ];
+      this.outputText = lines.join('\n');
+    };
+    const importFile = bar.createEl('input', {
+      attr: { type: 'file', accept: '.json,application/json', 'aria-label': 'Import backup snapshot' },
+    });
+    importFile.disabled = this.backupBusy;
+    importFile.addEventListener('change', () => {
+      const file = importFile.files?.[0];
+      if (!file) return;
+      void this.runBackupAction(async () => {
+        this.lastBackup = null;
         this.lastRestorePreview = null;
-        this.outputText = `Backup ${snap.backupId}: ${snap.fileCount} files (${snap.totalBytes} bytes), checksum ${snap.checksumHex.slice(0, 16)}... (credentials excluded).`;
-        new Notice(`Created backup (${snap.fileCount} files).`);
-        this.render();
+        this.locallyCreatedBackup = false;
+        await preview(JSON.parse(await file.text()) as BackupSnapshotManifest);
       });
     });
+    button('Create backup snapshot', () => {
+      void this.runBackupAction(async () => {
+        this.lastBackup = await this.port.createBackupSnapshot();
+        this.locallyCreatedBackup = true;
+        this.lastRestorePreview = null;
+        this.outputText = `Backup ${this.lastBackup.backupId}: ${this.lastBackup.fileCount} files (${this.lastBackup.totalBytes} bytes).`;
+      });
+    });
+    if (this.backupBusy) bar.createSpan({ text: 'Working…', attr: { role: 'status' } });
 
-    if (this.lastBackup) {
-      const snap = this.lastBackup;
-      const previewBtn = bar.createEl('button', { text: 'Preview restore', attr: { type: 'button' } });
-      previewBtn.addEventListener('click', () => {
-        void this.port.previewRestore(snap).then(report => {
-          this.lastRestorePreview = report;
-          this.outputText = `Restore preview: checksumValid=${String(report.checksumValid)}, create=${report.filesToCreate.length}, overwrite=${report.filesToOverwrite.length}, errors=${report.integrityErrors.length}`;
-          this.render();
+    const snap = this.lastBackup;
+    if (!snap) return;
+    // Only locally generated backups may be exported. Imported data can contain credentials.
+    if (this.locallyCreatedBackup) {
+      button('Download backup', () => {
+        const link = bar.createEl('a');
+        link.download = 'super-tutor-backup.json';
+        const url = URL.createObjectURL(new Blob([JSON.stringify(snap)], { type: 'application/json' }));
+        link.href = url;
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    }
+    button('Preview restore', () => { void this.runBackupAction(() => preview(snap)); });
+    if (this.lastRestorePreview?.checksumValid && !this.lastRestorePreview.integrityErrors.length) {
+      button('Authorize and restore', () => {
+        void this.runBackupAction(async () => {
+          const result = await this.port.applyRestore(snap, { authorized: true });
+          this.lastRestorePreview = null;
+          this.lastBackup = null;
+          this.outputText = [
+            `Restored ${result.restoredCount} plugin files. Reload the plugin to apply restored app settings.`,
+            ...result.credentialsRequiringReauthorization.map(({ path, field }) => `Reauthorize: ${path} (${field})`),
+          ].join('\n');
+          new Notice(`Restored ${result.restoredCount} plugin files.`);
         });
       });
-
-      if (this.lastRestorePreview?.checksumValid && this.lastRestorePreview.integrityErrors.length === 0) {
-        const restoreBtn = bar.createEl('button', { text: 'Authorize and restore', attr: { type: 'button' } });
-        restoreBtn.addEventListener('click', () => {
-          void this.port.applyRestore(snap, { authorized: true }).then(res => {
-            new Notice(`Restored ${res.restoredCount} plugin files.`);
-            this.render();
-          });
-        });
-      }
     }
   }
 

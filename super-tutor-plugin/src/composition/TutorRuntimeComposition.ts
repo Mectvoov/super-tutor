@@ -342,13 +342,19 @@ export async function createTutorRuntimeComposition(options: {
   readonly tutorModelExecutor?: TutorModelExecutor;
 }): Promise<TutorRuntimeComposition> {
   const baseAdapter = options.storage.getAdapter();
+  const moduleRegistry = createDefaultModuleRegistry();
+  const providerHealthTracker = new ProviderHealthTracker();
+  const platformOperations = new PlatformOperationsService(baseAdapter, moduleRegistry, providerHealthTracker);
+  await platformOperations.recoverPendingRestore();
   let activeProfileId = 'default';
   if (await baseAdapter.exists('.super-tutor/platform/collaboration.json')) {
     try {
       const col = JSON.parse(await baseAdapter.read('.super-tutor/platform/collaboration.json')) as {
         activeProfileId?: string;
+        profiles?: readonly { readonly id: string }[];
       };
-      if (col.activeProfileId?.trim()) activeProfileId = col.activeProfileId.trim();
+      const id = col.activeProfileId;
+      if (id && /^[a-z0-9_-]+$/i.test(id) && col.profiles?.some(profile => profile.id === id)) activeProfileId = id;
     } catch {
       // Keep default profile
     }
@@ -490,7 +496,6 @@ export async function createTutorRuntimeComposition(options: {
     journalAndResearch,
   );
 
-  const moduleRegistry = createDefaultModuleRegistry();
   const capabilityRegistry = createDefaultCapabilityRegistry();
   capabilityRegistry.register({
     id: 'knowledge-rag',
@@ -517,7 +522,6 @@ export async function createTutorRuntimeComposition(options: {
       };
     },
   });
-  const providerHealthTracker = new ProviderHealthTracker();
 
   const subagentPort = options.subagentPort ?? createProviderSubagentExecutionPort(options.providerHost);
   const subagentDelegation = new SubagentDelegationService(subagentPort, providerHealthTracker, {
@@ -532,11 +536,6 @@ export async function createTutorRuntimeComposition(options: {
   );
   await partnersAndProfiles.load();
 
-  const platformOperations = new PlatformOperationsService(
-    options.storage.getAdapter(),
-    moduleRegistry,
-    providerHealthTracker,
-  );
   await platformOperations.load();
 
   const partnerGroups = new PartnerGroupService(
@@ -873,6 +872,9 @@ export async function createTutorRuntimeComposition(options: {
     previewRestore: (manifest) => platformOperations.previewRestore(manifest),
     applyRestore: async (manifest, auth) => {
       const res = await platformOperations.applyRestore(manifest, auth);
+      await partnersAndProfiles.load();
+      activeProfileId = partnersAndProfiles.getActiveProfile().id;
+      await platformOperations.load();
       await reloadProfileScopedStores();
       return res;
     },

@@ -14,6 +14,32 @@ import { ProviderRegistry } from '@/core/providers/ProviderRegistry';
 const DEFAULT_PLATFORM_ROOT = '.super-tutor/platform';
 const CURRENT_SCHEMA_VERSION = 1;
 
+const DEFAULT_CANONICAL_BACKUP_PATHS: readonly string[] = [
+  '.super-tutor/runtime-state.json',
+  '.super-tutor/memory/L3/recent.md',
+  '.super-tutor/memory/L3/profile.md',
+  '.super-tutor/memory/L3/scope.md',
+  '.super-tutor/memory/L3/preferences.md',
+  '.super-tutor/indexes/kb-registry.json',
+  '.super-tutor/learning/paths.json',
+  '.super-tutor/learning/progress.json',
+  '.super-tutor/learning/ledger.json',
+  '.super-tutor/learning/practice-sm2.json',
+  '.super-tutor/learning/flashcards.json',
+  '.super-tutor/surfaces/reading.json',
+  '.super-tutor/surfaces/books.json',
+  '.super-tutor/surfaces/notebooks.json',
+  '.super-tutor/surfaces/questions.json',
+  '.super-tutor/surfaces/solve.json',
+  '.super-tutor/surfaces/journal.json',
+  '.super-tutor/surfaces/research.json',
+  '.super-tutor/platform/calendar.json',
+  '.super-tutor/platform/tasks.json',
+  '.super-tutor/platform/collaboration.json',
+  '.super-tutor/platform/modules.json',
+  '.super-tutor/platform/cli-apps.json',
+];
+
 const SECRET_PATTERNS: readonly RegExp[] = [
   /(sk-[a-zA-Z0-9_-]{12,})/g,
   /(Bearer\s+[a-zA-Z0-9._-]{12,})/gi,
@@ -155,26 +181,31 @@ export class PlatformOperationsService {
     if (cleanRoot !== '.super-tutor' && !cleanRoot.startsWith('.super-tutor/')) {
       throw new Error(`Refused enumerating paths outside .super-tutor/: "${cleanRoot}".`);
     }
-    if (!this.adapter.list) return [];
-    const results: string[] = [];
+    const results = new Set<string>(DEFAULT_CANONICAL_BACKUP_PATHS);
+    if (!this.adapter.list) {
+      return [...results].sort();
+    }
     const walk = async (dir: string): Promise<void> => {
-      if (!(await this.adapter.exists(dir))) return;
-      const listed = await this.adapter.list!(dir);
-      for (const f of listed.files) {
-        const norm = f.replace(/\\/g, '/');
-        if (norm.startsWith('.super-tutor/') && !norm.includes('..')) {
-          results.push(norm);
+      try {
+        const listed = await this.adapter.list!(dir);
+        for (const f of listed.files) {
+          const norm = f.replace(/\\/g, '/');
+          if (norm.startsWith('.super-tutor/') && !norm.includes('..')) {
+            results.add(norm);
+          }
         }
-      }
-      for (const sub of listed.folders) {
-        const norm = sub.replace(/\\/g, '/');
-        if (norm.startsWith('.super-tutor/') && !norm.includes('..')) {
-          await walk(norm);
+        for (const sub of listed.folders) {
+          const norm = sub.replace(/\\/g, '/');
+          if (norm.startsWith('.super-tutor/') && !norm.includes('..')) {
+            await walk(norm);
+          }
         }
+      } catch {
+        // Ignore non-existent or non-listable directories
       }
     };
     await walk(cleanRoot);
-    return results.sort();
+    return [...results].sort();
   }
 
   async createBackupSnapshot(storagePaths?: readonly string[]): Promise<BackupSnapshotManifest> {

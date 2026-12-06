@@ -135,11 +135,69 @@ export class TutorLearningModal extends Modal {
         });
       }
 
-      // 3. Interactive Question Card & Answer Submission
+      // 3. Interactive Tutor Session & Question Card Controls
+      contentEl.createEl('h3', { text: 'Interactive tutor session' });
+      const tutorRow = contentEl.createDiv();
+      const msgInput = tutorRow.createEl('input', {
+        attr: { type: 'text', placeholder: 'Optional learner question or reply' },
+      });
+      const stepBtn = tutorRow.createEl('button', { text: 'Run next tutor step', attr: { type: 'button' } });
+      stepBtn.addEventListener('click', () => {
+        void this.port.runInteractiveTutorStep({
+          topicId,
+          learnerMessage: msgInput.value.trim() || undefined,
+        }).then(step => {
+          if (step.questionCard) {
+            this.feedbackText = `Presented question card (turn ended: ${step.turnEndReason ?? 'question_card_presented'}).`;
+          } else if (step.answerFeedback) {
+            this.feedbackText = `Answer graded: ${step.answerFeedback}`;
+          } else if (step.explanationText) {
+            this.feedbackText = step.explanationText;
+          } else {
+            this.feedbackText = `Policy step: ${step.decision.action}`;
+          }
+          new Notice(this.feedbackText.slice(0, 120));
+          this.render();
+        }).catch((err: unknown) => {
+          this.feedbackText = err instanceof Error ? err.message : String(err);
+          new Notice(this.feedbackText);
+          this.render();
+        });
+      });
+
+      if (decision.objective) {
+        const genCardBtn = tutorRow.createEl('button', {
+          text: 'Generate question card',
+          attr: { type: 'button' },
+        });
+        genCardBtn.addEventListener('click', () => {
+          const objectiveId = decision.objective?.id;
+          if (!objectiveId) return;
+          void this.port.generateAndPresentQuestionCard({
+            topicId,
+            kpId: objectiveId,
+          }).then(() => {
+            this.feedbackText = 'Generated and presented a new question card.';
+            new Notice(this.feedbackText);
+            this.render();
+          }).catch((err: unknown) => {
+            this.feedbackText = err instanceof Error ? err.message : String(err);
+            new Notice(this.feedbackText);
+            this.render();
+          });
+        });
+      }
+
       const pending = this.port.getPendingCard(topicId);
       if (pending) {
         contentEl.createEl('h3', { text: 'Active question card' });
         contentEl.createEl('p', { text: pending.prompt });
+        if (pending.options && pending.options.length > 0) {
+          const optList = contentEl.createEl('ul');
+          for (const opt of pending.options) {
+            optList.createEl('li', { text: `${opt.label}. ${opt.text}` });
+          }
+        }
         const ansInput = contentEl.createEl('input', {
           attr: { type: 'text', placeholder: 'Type your answer' },
         });
@@ -147,6 +205,19 @@ export class TutorLearningModal extends Modal {
         submitBtn.addEventListener('click', () => {
           void this.port.submitQuestionAnswer(topicId, pending.interactionId, ansInput.value).then(res => {
             this.feedbackText = `Result: ${res.finalResult} (${res.semantic?.feedback ?? res.deterministic.explanation})`;
+            new Notice(this.feedbackText);
+            this.render();
+          });
+        });
+        const repairBtn = contentEl.createEl('button', { text: 'Repair flawed question', attr: { type: 'button' } });
+        repairBtn.addEventListener('click', () => {
+          void this.port.repairQuestion({
+            topicId,
+            questionId: pending.interactionId,
+            action: 'void',
+            reason: 'Reported flawed by learner',
+          }).then(() => {
+            this.feedbackText = 'Voided flawed question and cleared active card.';
             new Notice(this.feedbackText);
             this.render();
           });

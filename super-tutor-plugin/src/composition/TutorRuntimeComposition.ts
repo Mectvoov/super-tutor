@@ -628,16 +628,50 @@ export async function createTutorRuntimeComposition(options: {
 
   const learningManagement: TutorLearningManagementPort = {
     listTopics: () => learningEngine.pathStore.listTopics(),
-    createCurriculumDraft: (input) => learningEngine.createCurriculumDraft(input),
-    commitCurriculumDraft: (draftId, expectedDigest) =>
-      learningEngine.commitCurriculumDraft(draftId, expectedDigest),
+    createCurriculumDraft: (input) => {
+      if (!moduleRegistry.isModuleReady('learning-engine')) {
+        return Promise.reject(new Error('Module "learning-engine" is currently disabled.'));
+      }
+      return learningEngine.createCurriculumDraft(input);
+    },
+    commitCurriculumDraft: (draftId, expectedDigest) => {
+      if (!moduleRegistry.isModuleReady('learning-engine')) {
+        return Promise.reject(new Error('Module "learning-engine" is currently disabled.'));
+      }
+      return learningEngine.commitCurriculumDraft(draftId, expectedDigest);
+    },
     getNextObjective: (topicId) => learningEngine.getNextObjective(topicId),
     evaluateTopicMastery: (topicId) => learningEngine.evaluateTopicMastery(topicId),
     setLearnerOverride: (topicId, kpId, enabled) =>
       learningEngine.setLearnerOverride(topicId, kpId, enabled),
     getPendingCard: (topicId) => learningEngine.getPendingCard(topicId),
+    runInteractiveTutorStep: async (input) => {
+      if (!moduleRegistry.isModuleReady('learning-engine')) {
+        throw new Error('Module "learning-engine" is currently disabled.');
+      }
+      const res = await learningEngine.runInteractiveTutorStep(input);
+      return {
+        decision: res.decision,
+        ...(res.explanationText ? { explanationText: res.explanationText } : {}),
+        ...(res.questionCard ? { questionCard: res.questionCard } : {}),
+        turnEnded: res.turnEnded,
+        ...(res.turnEndReason ? { turnEndReason: res.turnEndReason } : {}),
+        ...(res.answerResult
+          ? {
+            answerFeedback: `${res.answerResult.finalResult}: ${res.answerResult.semantic?.feedback ?? res.answerResult.deterministic.explanation}`,
+          }
+          : {}),
+      };
+    },
+    generateAndPresentQuestionCard: (input) => {
+      if (!moduleRegistry.isModuleReady('learning-engine')) {
+        return Promise.reject(new Error('Module "learning-engine" is currently disabled.'));
+      }
+      return learningEngine.generateAndPresentQuestionCard(input);
+    },
     submitQuestionAnswer: (topicId, interactionId, userAnswer) =>
       learningEngine.submitQuestionAnswer({ topicId, interactionId, userAnswer }),
+    repairQuestion: (input) => learningEngine.repairQuestion(input),
     listAdaptiveReviewQueue: (topicId) => learningEngine.listAdaptiveReviewQueue(topicId),
     addTeachingPreference: (topicId, text) => learningEngine.addTeachingPreference(topicId, {
       kind: 'preference',
@@ -655,12 +689,37 @@ export async function createTutorRuntimeComposition(options: {
 
   const surfacesManagement: TutorSurfacesManagementPort = {
     listReadingSessions: () => readingAndBooks.listReadingSessions(),
+    upsertReadingSession: (input) => readingAndBooks.upsertReadingSession(input),
+    addReadingHighlight: (sessionId, input) => readingAndBooks.addHighlight(sessionId, input),
+    explainReadingExcerpt: async (sessionId, excerpt, question) => {
+      const res = await readingAndBooks.explainExcerpt(sessionId, excerpt, question);
+      return `${res.explanation} (${res.citation})`;
+    },
     getReadingAnalytics: () => readingAndBooks.getReadingAnalytics(),
     listBooks: () => readingAndBooks.listBooks(),
     generateBook: (input) => readingAndBooks.generateInteractiveBook(input),
+    editBookBlock: (bookId, blockId, content) =>
+      readingAndBooks.editBookBlock(bookId, blockId, content),
+    bookPageChat: (bookId, pageId, userQuestion) =>
+      readingAndBooks.pageChat(bookId, pageId, userQuestion),
     exportBookMarkdown: (bookId) => readingAndBooks.exportBookToMarkdown(bookId),
+    listNotebooks: () => notebooksAndFlashcards.listNotebooks(),
+    createNotebook: (id, title) => notebooksAndFlashcards.createNotebook(id, title),
+    saveNotebookEntry: (notebookId, input) => notebooksAndFlashcards.saveNotebookEntry(notebookId, {
+      ...input,
+      favorite: false,
+      tags: input.tags ?? [],
+    }),
+    proposeCoWriterEdit: (input) => notebooksAndFlashcards.proposeCoWriterEdit(input),
+    applyCoWriterProposal: (proposalId, authorization) =>
+      notebooksAndFlashcards.applyCoWriterProposal(proposalId, authorization),
+    generateFlashcardsFromSource: (input) => notebooksAndFlashcards.generateFlashcardsFromSource(input),
     generateQuestions: (input) => questionsAndSolve.generateQuestions(input),
+    mimicExamWorksheet: (input) => questionsAndSolve.mimicExamWorksheet(input),
     startSolve: (problem) => questionsAndSolve.startSolveSession({ problem }),
+    listSolveSessions: () => questionsAndSolve.listSolveSessions(),
+    revealNextSolveHint: (sessionId) => questionsAndSolve.revealNextHint(sessionId),
+    askSolveFollowup: (sessionId, question) => questionsAndSolve.askSolveFollowup(sessionId, question),
     recordJournalEntry: (title, reflection) => journalAndResearch.recordJournalEntry({
       title,
       activitySummary: 'Logged from Super Tutor Learning Surfaces Hub',
@@ -668,6 +727,7 @@ export async function createTutorRuntimeComposition(options: {
     }),
     listJournalEntries: () => journalAndResearch.listJournalEntries(),
     runDeepResearch: (topic) => journalAndResearch.runDeepResearch({ topic }),
+    cancelResearch: (runId) => journalAndResearch.cancelResearch(runId),
     createVisualization: (visualizerId, title, payload) =>
       visualizerAndMedia.createVisualization({ visualizerId, title, payload }),
   };

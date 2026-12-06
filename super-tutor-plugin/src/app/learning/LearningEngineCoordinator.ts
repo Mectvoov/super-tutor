@@ -649,6 +649,32 @@ export class LearningEngineCoordinator {
     await this.persistProgress();
   }
 
+  async repairQuestion(input: {
+    readonly topicId?: string;
+    readonly questionId: string;
+    readonly action: 'void' | 'correct';
+    readonly newReferenceAnswer?: string;
+    readonly reason: string;
+  }): Promise<{ readonly affectedAttempts: number }> {
+    const res = await this.ledger.repairQuestion({
+      questionId: input.questionId,
+      action: input.action,
+      newReferenceAnswer: input.newReferenceAnswer,
+      reason: input.reason,
+    });
+    if (input.topicId) {
+      const rt = this.topicRuntime.get(input.topicId);
+      if (rt?.pendingCard?.interactionId === input.questionId) {
+        this.topicRuntime.set(input.topicId, {
+          ...rt,
+          pendingCard: null,
+        });
+        await this.persistProgress();
+      }
+    }
+    return res;
+  }
+
   async addTeachingPreference(
     topicId: string,
     input: {

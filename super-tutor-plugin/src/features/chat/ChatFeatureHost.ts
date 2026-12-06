@@ -66,13 +66,18 @@ import type {
   SessionToolWriteMemoryResult,
 } from '@/core/session-tools/sessionToolSpecs';
 import type {
+  CoWriterProposal,
   DeepQuestionType,
   DeepResearchRun,
   DeepSolveSession,
   GeneratedDeepQuestion,
   InteractiveBookRecord,
   LearningJournalEntry,
+  NotebookCollection,
+  NotebookEntry,
   ReadingAnalyticsSummary,
+  ReadingHighlight,
+  ReadingMediaKind,
   ReadingSessionRecord,
   VisualizationArtifact,
   VisualizerId,
@@ -298,6 +303,15 @@ export interface TutorPracticeQuestionSummary {
   readonly referenceAnswer: string;
 }
 
+export interface TutorInteractiveStepSummary {
+  readonly decision: NextObjectiveDecision;
+  readonly explanationText?: string;
+  readonly questionCard?: InteractiveQuestionCard;
+  readonly turnEnded: boolean;
+  readonly turnEndReason?: 'question_card_presented' | 'answered' | 'completed';
+  readonly answerFeedback?: string;
+}
+
 export interface TutorLearningManagementPort {
   listTopics(): readonly LearningTopic[];
   createCurriculumDraft(input: {
@@ -309,11 +323,28 @@ export interface TutorLearningManagementPort {
   evaluateTopicMastery(topicId: string): readonly MasteryEvaluation[];
   setLearnerOverride(topicId: string, kpId: string, enabled: boolean): Promise<void>;
   getPendingCard(topicId: string): InteractiveQuestionCard | null;
+  runInteractiveTutorStep(input: {
+    readonly topicId: string;
+    readonly learnerMessage?: string;
+    readonly sourceText?: string;
+  }): Promise<TutorInteractiveStepSummary>;
+  generateAndPresentQuestionCard(input: {
+    readonly topicId: string;
+    readonly kpId: string;
+    readonly sourceText?: string;
+  }): Promise<InteractiveQuestionCard>;
   submitQuestionAnswer(topicId: string, interactionId: string, userAnswer: string): Promise<{
     readonly finalResult: 'correct' | 'partial' | 'incorrect' | 'ungraded';
     readonly deterministic: DeterministicGradeOutcome;
     readonly semantic?: BoundedSemanticVerdict;
   }>;
+  repairQuestion(input: {
+    readonly topicId?: string;
+    readonly questionId: string;
+    readonly action: 'void' | 'correct';
+    readonly newReferenceAnswer?: string;
+    readonly reason: string;
+  }): Promise<{ readonly affectedAttempts: number }>;
   listAdaptiveReviewQueue(topicId: string): readonly AdaptiveReviewQueueItem[];
   addTeachingPreference(topicId: string, text: string): Promise<void>;
   listDuePracticeQuestions(): readonly TutorPracticeQuestionSummary[];
@@ -325,19 +356,62 @@ export interface TutorLearningManagementPort {
 
 export interface TutorSurfacesManagementPort {
   listReadingSessions(): readonly ReadingSessionRecord[];
+  upsertReadingSession(input: {
+    readonly id: string;
+    readonly title: string;
+    readonly mediaKind: ReadingMediaKind;
+    readonly sourcePath: string;
+    readonly progressPercent?: number;
+    readonly lastLocation?: string;
+    readonly addedMinutes?: number;
+  }): Promise<ReadingSessionRecord>;
+  addReadingHighlight(
+    sessionId: string,
+    input: { readonly quote: string; readonly annotation?: string; readonly location: string },
+  ): Promise<ReadingHighlight>;
+  explainReadingExcerpt(sessionId: string, excerpt: string, question?: string): Promise<string>;
   getReadingAnalytics(): ReadingAnalyticsSummary;
   listBooks(): readonly InteractiveBookRecord[];
   generateBook(input: { readonly id: string; readonly title: string; readonly goal: string }): Promise<InteractiveBookRecord>;
+  editBookBlock(bookId: string, blockId: string, content: string): Promise<InteractiveBookRecord>;
+  bookPageChat(bookId: string, pageId: string, userQuestion: string): Promise<string>;
   exportBookMarkdown(bookId: string): string;
+  listNotebooks(): readonly NotebookCollection[];
+  createNotebook(id: string, title: string): Promise<NotebookCollection>;
+  saveNotebookEntry(
+    notebookId: string,
+    input: { readonly title: string; readonly content: string; readonly sourceRef?: string; readonly tags?: readonly string[] },
+  ): Promise<NotebookEntry>;
+  proposeCoWriterEdit(input: {
+    readonly targetNotePath: string;
+    readonly mode: CoWriterProposal['mode'];
+    readonly instruction: string;
+    readonly existingContext?: string;
+  }): Promise<CoWriterProposal>;
+  applyCoWriterProposal(proposalId: string, authorization: { readonly authorized: boolean }): Promise<CoWriterProposal>;
+  generateFlashcardsFromSource(input: {
+    readonly notePath: string;
+    readonly sourceContent: string;
+    readonly count?: number;
+  }): Promise<readonly NoteFlashcardItem[]>;
   generateQuestions(input: {
     readonly topic: string;
     readonly questionTypes?: readonly DeepQuestionType[];
     readonly count?: number;
   }): Promise<readonly GeneratedDeepQuestion[]>;
+  mimicExamWorksheet(input: {
+    readonly worksheetTitle: string;
+    readonly worksheetText: string;
+    readonly targetTopic?: string;
+  }): Promise<readonly GeneratedDeepQuestion[]>;
   startSolve(problem: string): Promise<DeepSolveSession>;
+  listSolveSessions(): readonly DeepSolveSession[];
+  revealNextSolveHint(sessionId: string): Promise<{ readonly hint: string | null; readonly revealedHints: number }>;
+  askSolveFollowup(sessionId: string, question: string): Promise<string>;
   recordJournalEntry(title: string, reflection: string): Promise<LearningJournalEntry>;
   listJournalEntries(): readonly LearningJournalEntry[];
   runDeepResearch(topic: string): Promise<DeepResearchRun>;
+  cancelResearch(runId: string): boolean;
   createVisualization(visualizerId: VisualizerId, title: string, payload: string): Promise<VisualizationArtifact>;
 }
 

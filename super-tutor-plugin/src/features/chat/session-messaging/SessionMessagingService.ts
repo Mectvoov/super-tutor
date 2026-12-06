@@ -89,6 +89,27 @@ export class SessionMessagingService {
             ?? 'active-turn';
           return tutorRuntime.consultSubagent(conversationId, args, current, activeTurnId);
         }),
+        readMemory: (args, signal) => invoke(signal, async current => {
+          const tutorRuntime = this.deps.getHost().tutorRuntime;
+          if (!tutorRuntime?.readMemory) {
+            return { content: '' };
+          }
+          return tutorRuntime.readMemory(args, current);
+        }),
+        writeMemory: (args, signal) => invoke(signal, async current => {
+          const tutorRuntime = this.deps.getHost().tutorRuntime;
+          if (!tutorRuntime?.writeMemory) {
+            return { status: 'rejected', message: 'Learner memory runtime is not initialized.' };
+          }
+          return tutorRuntime.writeMemory(args, current);
+        }),
+        readSource: (args, signal) => invoke(signal, async current => {
+          const tutorRuntime = this.deps.getHost().tutorRuntime;
+          if (!tutorRuntime?.readSource) {
+            return { found: false, sourceId: args.sourceId, errorMessage: 'Source reader is not initialized.' };
+          }
+          return tutorRuntime.readSource(conversationId, args, current);
+        }),
       },
       dispose: () => binding.abort(new Error('The caller session binding was released')),
     };

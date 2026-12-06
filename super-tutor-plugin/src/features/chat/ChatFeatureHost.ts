@@ -11,6 +11,12 @@ import type { ProviderId } from '@/core/providers/types';
 import type {
   SessionToolConsultSubagentArgs,
   SessionToolConsultSubagentResult,
+  SessionToolReadMemoryArgs,
+  SessionToolReadMemoryResult,
+  SessionToolReadSourceArgs,
+  SessionToolReadSourceResult,
+  SessionToolWriteMemoryArgs,
+  SessionToolWriteMemoryResult,
 } from '@/core/session-tools/sessionToolSpecs';
 import type {
   Conversation,
@@ -204,6 +210,23 @@ export interface TutorRuntimeServices {
     signal: AbortSignal,
     turnId?: string,
   ): Promise<SessionToolConsultSubagentResult>;
+  readMemory?(
+    args: SessionToolReadMemoryArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolReadMemoryResult>;
+  writeMemory?(
+    args: SessionToolWriteMemoryArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolWriteMemoryResult>;
+  readSource?(
+    conversationId: string,
+    args: SessionToolReadSourceArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolReadSourceResult>;
+  recordChatTurnTrace?(
+    conversationId: string,
+    promptSummary: string,
+  ): Promise<void>;
 }
 
 /** Application capabilities chat needs on top of the feature-neutral `FeatureHost`. */

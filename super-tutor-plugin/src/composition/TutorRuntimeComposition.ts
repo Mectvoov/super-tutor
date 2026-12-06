@@ -5,11 +5,20 @@ import {
   type SubagentExecutionOutput,
   type SubagentExecutionPort,
 } from '@/app/agents/SubagentDelegationService';
+import { LearnerMemoryStore } from '@/app/memory/LearnerMemoryStore';
+import { MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
 import { TutorRuntimeStateStore } from '@/app/storage/TutorRuntimeStateStore';
 import { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrator';
 import type { SharedAppStorage } from '@/core/bootstrap/storage';
 import { CapabilityRegistry } from '@/core/capabilities/CapabilityRegistry';
 import type { ProviderInteractionPort } from '@/core/execution';
+import {
+  L3_MEMORY_SLOTS,
+  type L3MemorySlot,
+  MEMORY_SURFACES,
+  type MemorySurface,
+  serializeMemoryDocument,
+} from '@/core/memory/MemoryDocument';
 import { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 import { ProviderHealthTracker } from '@/core/providers/ProviderHealthTracker';
 import type { ProviderHost } from '@/core/providers/ProviderHost';
@@ -23,6 +32,8 @@ import type { FallbackProviderCandidate } from '@/features/chat/execution/turnFa
 
 export interface TutorRuntimeComposition {
   readonly stateStore: TutorRuntimeStateStore;
+  readonly memoryTraces: MemoryTraceStore;
+  readonly learnerMemory: LearnerMemoryStore;
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
   readonly providerHealthTracker: ProviderHealthTracker;
@@ -165,6 +176,13 @@ function createDefaultModuleRegistry(): ModuleRegistry {
     description: 'Custom OpenAI-compatible HTTP/SSE endpoints with API KeyPool',
     requires: ['provider-failover'],
   });
+  registry.register({
+    id: 'memory-l1-l3',
+    name: 'L1–L3 Learner Memory',
+    description: 'Zero-vector ULID-footnote Markdown learner memory separated from chat history',
+    requires: ['core-chat'],
+    tools: ['claudian_read_memory', 'claudian_write_memory', 'claudian_read_source'],
+  });
   registry.validateDependencyGraph();
   return registry;
 }
@@ -193,6 +211,8 @@ export async function createTutorRuntimeComposition(options: {
 }): Promise<TutorRuntimeComposition> {
   const stateStore = new TutorRuntimeStateStore(options.storage.getAdapter());
   const persisted = await stateStore.load();
+  const memoryTraces = new MemoryTraceStore(options.storage.getAdapter());
+  const learnerMemory = new LearnerMemoryStore(options.storage.getAdapter(), memoryTraces);
 
   const moduleRegistry = createDefaultModuleRegistry();
   const capabilityRegistry = createDefaultCapabilityRegistry();
@@ -323,10 +343,90 @@ export async function createTutorRuntimeComposition(options: {
         contextSummary: args.contextSummary,
         signal,
       }),
+    readMemory: async (args) => {
+      if (args.query) {
+        const layers: ('L2' | 'L3')[] = args.layer === 'L2'
+          ? ['L2']
+          : args.layer === 'L3'
+            ? ['L3']
+            : ['L3', 'L2'];
+        const hits = await learnerMemory.searchMemory(args.query, {
+          layers,
+          limit: args.limit ?? 20,
+        });
+        const content = hits.map(h => `[${h.layer}/${h.slotOrSurface}] (${h.entryId}) ${h.text}`).join('\n');
+        return {
+          content,
+          hits: hits.map(h => ({
+            layer: h.layer,
+            slotOrSurface: h.slotOrSurface,
+            entryId: h.entryId,
+            text: h.text,
+            refs: h.refs,
+          })),
+        };
+      }
+      if (args.slot) {
+        if ((L3_MEMORY_SLOTS as readonly string[]).includes(args.slot)) {
+          const doc = await learnerMemory.readL3(args.slot as L3MemorySlot);
+          return { content: serializeMemoryDocument(doc) };
+        }
+        if ((MEMORY_SURFACES as readonly string[]).includes(args.slot)) {
+          const doc = await learnerMemory.readL2(args.slot as MemorySurface);
+          return { content: serializeMemoryDocument(doc) };
+        }
+      }
+      const content = await learnerMemory.readL3Concat();
+      return { content };
+    },
+    writeMemory: async (args) => learnerMemory.writePreference(args.text, { section: args.section }),
+    readSource: async (conversationId, args) => {
+      const id = args.sourceId.trim();
+      if (id.startsWith('history:')) {
+        const ctx = stateStore.getConversationContext(conversationId);
+        const found = ctx?.foldedHistorySources?.find(s => s.sourceId === id);
+        if (!found) {
+          return { found: false, sourceId: id, errorMessage: `History source "${id}" not found.` };
+        }
+        return {
+          found: true,
+          sourceId: id,
+          kind: 'history',
+          title: `Folded conversation exchange (${found.sourceId})`,
+          content: found.content,
+        };
+      }
+      const anchorId = id.startsWith('memory:') ? id.slice('memory:'.length) : id;
+      if (anchorId.startsWith('m_')) {
+        const resolved = await learnerMemory.resolveAnchor(anchorId);
+        if (!resolved) {
+          return { found: false, sourceId: id, errorMessage: `Memory anchor "${anchorId}" not found.` };
+        }
+        return {
+          found: true,
+          sourceId: id,
+          kind: 'memory',
+          title: `${resolved.layer}/${resolved.slotOrSurface} — ${resolved.entry.section}`,
+          content: resolved.entry.text,
+          refs: resolved.entry.refs,
+        };
+      }
+      return { found: false, sourceId: id, errorMessage: `Unsupported or unknown source "${id}".` };
+    },
+    recordChatTurnTrace: async (conversationId, promptSummary) => {
+      await memoryTraces.appendTrace({
+        surface: 'chat',
+        kind: 'chat:query',
+        entityId: conversationId,
+        summary: promptSummary,
+      });
+    },
   };
 
   return {
     stateStore,
+    memoryTraces,
+    learnerMemory,
     moduleRegistry,
     capabilityRegistry,
     providerHealthTracker,

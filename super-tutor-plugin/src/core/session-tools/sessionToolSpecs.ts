@@ -2,8 +2,11 @@ import {
   type SessionToolName,
   TOOL_CLAUDIAN_CONSULT_SUBAGENT,
   TOOL_CLAUDIAN_LIST_DESTINATIONS,
+  TOOL_CLAUDIAN_READ_MEMORY,
   TOOL_CLAUDIAN_READ_SESSION,
+  TOOL_CLAUDIAN_READ_SOURCE,
   TOOL_CLAUDIAN_SEND_MESSAGE,
+  TOOL_CLAUDIAN_WRITE_MEMORY,
 } from '@/core/tools/toolNames';
 
 export type SessionToolSessionStatus = 'idle' | 'running' | 'awaiting-user';
@@ -142,11 +145,57 @@ export interface SessionToolConsultSubagentResult {
   readonly errorMessage?: string;
 }
 
+export interface SessionToolReadMemoryArgs {
+  readonly query?: string;
+  readonly layer?: 'L2' | 'L3' | 'all';
+  readonly slot?: string;
+  readonly limit?: number;
+}
+
+export interface SessionToolReadMemoryResult {
+  readonly content: string;
+  readonly hits?: readonly {
+    readonly layer: 'L2' | 'L3';
+    readonly slotOrSurface: string;
+    readonly entryId: string;
+    readonly text: string;
+    readonly refs: readonly string[];
+  }[];
+}
+
+export interface SessionToolWriteMemoryArgs {
+  readonly text: string;
+  readonly section?: string;
+}
+
+export interface SessionToolWriteMemoryResult {
+  readonly status: 'written' | 'duplicate' | 'rejected';
+  readonly entryId?: string;
+  readonly message: string;
+}
+
+export interface SessionToolReadSourceArgs {
+  readonly sourceId: string;
+}
+
+export interface SessionToolReadSourceResult {
+  readonly found: boolean;
+  readonly sourceId: string;
+  readonly kind?: 'history' | 'memory' | 'vault' | 'kb';
+  readonly title?: string;
+  readonly content?: string;
+  readonly refs?: readonly string[];
+  readonly errorMessage?: string;
+}
+
 export type SessionToolCall =
   | { readonly tool: typeof TOOL_CLAUDIAN_LIST_DESTINATIONS; readonly args: SessionToolListDestinationsArgs }
   | { readonly tool: typeof TOOL_CLAUDIAN_SEND_MESSAGE; readonly args: SessionToolSendMessageArgs }
   | { readonly tool: typeof TOOL_CLAUDIAN_READ_SESSION; readonly args: SessionToolReadSessionArgs }
-  | { readonly tool: typeof TOOL_CLAUDIAN_CONSULT_SUBAGENT; readonly args: SessionToolConsultSubagentArgs };
+  | { readonly tool: typeof TOOL_CLAUDIAN_CONSULT_SUBAGENT; readonly args: SessionToolConsultSubagentArgs }
+  | { readonly tool: typeof TOOL_CLAUDIAN_READ_MEMORY; readonly args: SessionToolReadMemoryArgs }
+  | { readonly tool: typeof TOOL_CLAUDIAN_WRITE_MEMORY; readonly args: SessionToolWriteMemoryArgs }
+  | { readonly tool: typeof TOOL_CLAUDIAN_READ_SOURCE; readonly args: SessionToolReadSourceArgs };
 
 export type SessionToolCallDecodeResult =
   | { readonly ok: true; readonly call: SessionToolCall }
@@ -288,6 +337,43 @@ const CONSULT_SUBAGENT_PROPERTIES = {
   },
 } as const satisfies Record<string, SessionToolProperty>;
 
+const READ_MEMORY_PROPERTIES = {
+  query: {
+    type: 'string',
+    description: 'Optional search query across learner memory (L2/L3). Omit to read concatenated L3 memory.',
+  },
+  layer: {
+    type: 'string',
+    description: 'Optional memory layer filter: "L2", "L3", or "all".',
+  },
+  slot: {
+    type: 'string',
+    description: 'Optional L3 slot (recent, profile, scope, preferences) or L2 surface name.',
+  },
+  limit: {
+    type: 'integer',
+    description: 'Maximum search hits to return (1-50).',
+  },
+} as const satisfies Record<string, SessionToolProperty>;
+
+const WRITE_MEMORY_PROPERTIES = {
+  text: {
+    type: 'string',
+    description: 'Learner preference statement to record in L3/preferences.md (max 240 chars).',
+  },
+  section: {
+    type: 'string',
+    description: 'Optional section heading inside preferences.md.',
+  },
+} as const satisfies Record<string, SessionToolProperty>;
+
+const READ_SOURCE_PROPERTIES = {
+  sourceId: {
+    type: 'string',
+    description: 'Source identifier to retrieve (e.g. "history:<id>", "memory:<m_ULID>", or vault/KB citation).',
+  },
+} as const satisfies Record<string, SessionToolProperty>;
+
 export const SESSION_TOOL_SPECS: readonly SessionToolSpec[] = [
   {
     name: TOOL_CLAUDIAN_LIST_DESTINATIONS,
@@ -349,6 +435,35 @@ export const SESSION_TOOL_SPECS: readonly SessionToolSpec[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: TOOL_CLAUDIAN_READ_MEMORY,
+    description: 'Read or search persistent Super Tutor learner memory (L2 per-surface & L3 profile/recent/scope/preferences), separated from chat history.',
+    inputSchema: {
+      type: 'object',
+      properties: READ_MEMORY_PROPERTIES,
+      additionalProperties: false,
+    },
+  },
+  {
+    name: TOOL_CLAUDIAN_WRITE_MEMORY,
+    description: 'Persist an explicit learner preference to L3/preferences.md with deduplication and ULID provenance anchor.',
+    inputSchema: {
+      type: 'object',
+      properties: WRITE_MEMORY_PROPERTIES,
+      required: ['text'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: TOOL_CLAUDIAN_READ_SOURCE,
+    description: 'Retrieve a referenced source by ID, including compacted conversation history (history:<id>) and memory anchors (memory:<m_ULID>).',
+    inputSchema: {
+      type: 'object',
+      properties: READ_SOURCE_PROPERTIES,
+      required: ['sourceId'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export function decodeSessionToolCall(name: string, args: unknown): SessionToolCallDecodeResult {
@@ -357,6 +472,9 @@ export function decodeSessionToolCall(name: string, args: unknown): SessionToolC
     && name !== TOOL_CLAUDIAN_SEND_MESSAGE
     && name !== TOOL_CLAUDIAN_READ_SESSION
     && name !== TOOL_CLAUDIAN_CONSULT_SUBAGENT
+    && name !== TOOL_CLAUDIAN_READ_MEMORY
+    && name !== TOOL_CLAUDIAN_WRITE_MEMORY
+    && name !== TOOL_CLAUDIAN_READ_SOURCE
   ) {
     return { ok: false, error: `Unknown session tool "${name}".` };
   }
@@ -368,7 +486,10 @@ export function decodeSessionToolCall(name: string, args: unknown): SessionToolC
   const properties = name === TOOL_CLAUDIAN_SEND_MESSAGE ? SEND_MESSAGE_PROPERTIES
     : name === TOOL_CLAUDIAN_READ_SESSION ? READ_SESSION_PROPERTIES
       : name === TOOL_CLAUDIAN_CONSULT_SUBAGENT ? CONSULT_SUBAGENT_PROPERTIES
-        : LIST_DESTINATIONS_PROPERTIES;
+        : name === TOOL_CLAUDIAN_READ_MEMORY ? READ_MEMORY_PROPERTIES
+          : name === TOOL_CLAUDIAN_WRITE_MEMORY ? WRITE_MEMORY_PROPERTIES
+            : name === TOOL_CLAUDIAN_READ_SOURCE ? READ_SOURCE_PROPERTIES
+              : LIST_DESTINATIONS_PROPERTIES;
   const unexpected = Object.keys(record).find(key => !Object.hasOwn(properties, key));
   if (unexpected !== undefined) {
     return { ok: false, error: `Unexpected argument "${unexpected}".` };
@@ -426,6 +547,68 @@ export function decodeSessionToolCall(name: string, args: unknown): SessionToolC
           prompt,
           ...(typeof contextSummary === 'string' && contextSummary.trim() ? { contextSummary } : {}),
         },
+      },
+    };
+  }
+  if (name === TOOL_CLAUDIAN_READ_MEMORY) {
+    const query = record.query ?? undefined;
+    const layer = record.layer ?? undefined;
+    const slot = record.slot ?? undefined;
+    const limit = record.limit ?? undefined;
+    if (query !== undefined && typeof query !== 'string') {
+      return { ok: false, error: '"query" must be a string.' };
+    }
+    if (layer !== undefined && layer !== 'L2' && layer !== 'L3' && layer !== 'all') {
+      return { ok: false, error: '"layer" must be "L2", "L3", or "all".' };
+    }
+    if (slot !== undefined && typeof slot !== 'string') {
+      return { ok: false, error: '"slot" must be a string.' };
+    }
+    if (limit !== undefined && (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 50)) {
+      return { ok: false, error: '"limit" must be an integer from 1 to 50.' };
+    }
+    return {
+      ok: true,
+      call: {
+        tool: name,
+        args: {
+          ...(typeof query === 'string' && query.trim() ? { query: query.trim() } : {}),
+          ...(layer ? { layer } : {}),
+          ...(typeof slot === 'string' && slot.trim() ? { slot: slot.trim() } : {}),
+          ...(limit !== undefined ? { limit } : {}),
+        },
+      },
+    };
+  }
+  if (name === TOOL_CLAUDIAN_WRITE_MEMORY) {
+    const { text, section } = record;
+    if (typeof text !== 'string' || text.trim() === '') {
+      return { ok: false, error: '"text" must be a non-empty string.' };
+    }
+    if (section !== undefined && section !== null && typeof section !== 'string') {
+      return { ok: false, error: '"section" must be a string.' };
+    }
+    return {
+      ok: true,
+      call: {
+        tool: name,
+        args: {
+          text: text.trim(),
+          ...(typeof section === 'string' && section.trim() ? { section: section.trim() } : {}),
+        },
+      },
+    };
+  }
+  if (name === TOOL_CLAUDIAN_READ_SOURCE) {
+    const { sourceId } = record;
+    if (typeof sourceId !== 'string' || sourceId.trim() === '') {
+      return { ok: false, error: '"sourceId" must be a non-empty string.' };
+    }
+    return {
+      ok: true,
+      call: {
+        tool: name,
+        args: { sourceId: sourceId.trim() },
       },
     };
   }

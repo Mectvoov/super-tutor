@@ -318,19 +318,23 @@ export class MainTurnExecution {
       );
       if (turn.assertBeforeHandoff) submission.assertBeforeHandoff = turn.assertBeforeHandoff;
       const result = await this.#executeWithFailover(coordinator, submission, signal);
-      if (
-        result.status === 'completed'
-        && turnConversationId
-        && this.deps.plugin.tutorRuntime
-        && (result.foldedHistorySources?.length || result.compactionWatermark)
-      ) {
-        void this.deps.plugin.tutorRuntime.contextPersistence.saveConversationContext(
-          turnConversationId,
-          {
-            ...(result.foldedHistorySources?.length ? { foldedHistorySources: result.foldedHistorySources } : {}),
-            ...(result.compactionWatermark !== undefined ? { compactionWatermark: result.compactionWatermark } : {}),
-          },
-        ).catch(() => undefined);
+      if (result.status === 'completed' && turnConversationId && this.deps.plugin.tutorRuntime) {
+        if (result.foldedHistorySources?.length || result.compactionWatermark) {
+          void this.deps.plugin.tutorRuntime.contextPersistence.saveConversationContext(
+            turnConversationId,
+            {
+              ...(result.foldedHistorySources?.length ? { foldedHistorySources: result.foldedHistorySources } : {}),
+              ...(result.compactionWatermark !== undefined ? { compactionWatermark: result.compactionWatermark } : {}),
+            },
+          ).catch(() => undefined);
+        }
+        const traceSummary = admittedTurnRequest.text.trim().slice(0, 240);
+        if (traceSummary && this.deps.plugin.tutorRuntime.recordChatTurnTrace) {
+          void this.deps.plugin.tutorRuntime.recordChatTurnTrace(
+            turnConversationId,
+            traceSummary,
+          ).catch(() => undefined);
+        }
       }
       if (result.status === 'completed') {
         end = { kind: 'response', outcome: 'completed' };

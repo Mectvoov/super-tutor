@@ -6,7 +6,10 @@ import {
 import {
   TOOL_CLAUDIAN_CONSULT_SUBAGENT,
   TOOL_CLAUDIAN_LIST_DESTINATIONS,
+  TOOL_CLAUDIAN_READ_MEMORY,
+  TOOL_CLAUDIAN_READ_SOURCE,
   TOOL_CLAUDIAN_SEND_MESSAGE,
+  TOOL_CLAUDIAN_WRITE_MEMORY,
 } from '@/core/tools/toolNames';
 
 import { decodeSessionToolCall, type SessionToolResult } from './sessionToolSpecs';
@@ -45,6 +48,27 @@ export async function invokeSessionTool(
       }
       const value = await port.consultSubagent(call.args, signal, turnId);
       return { isError: value.status === 'error' || value.status === 'unavailable' || value.status === 'budget_exceeded', text: JSON.stringify(value) };
+    }
+    if (call.tool === TOOL_CLAUDIAN_READ_MEMORY) {
+      if (!port.readMemory) {
+        return toolError('Learner memory reading is not configured for this session.');
+      }
+      const value = await port.readMemory(call.args, signal);
+      return { isError: false, text: JSON.stringify(value) };
+    }
+    if (call.tool === TOOL_CLAUDIAN_WRITE_MEMORY) {
+      if (!port.writeMemory) {
+        return toolError('Learner memory writing is not configured for this session.');
+      }
+      const value = await port.writeMemory(call.args, signal);
+      return { isError: value.status === 'rejected', text: JSON.stringify(value) };
+    }
+    if (call.tool === TOOL_CLAUDIAN_READ_SOURCE) {
+      if (!port.readSource) {
+        return toolError('Source reading is not configured for this session.');
+      }
+      const value = await port.readSource(call.args, signal);
+      return { isError: !value.found, text: JSON.stringify(value) };
     }
     const value = call.tool === TOOL_CLAUDIAN_LIST_DESTINATIONS ? await port.list(call.args, signal)
       : call.tool === TOOL_CLAUDIAN_SEND_MESSAGE ? await port.send(call.args, signal)

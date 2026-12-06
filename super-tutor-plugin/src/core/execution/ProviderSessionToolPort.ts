@@ -1,14 +1,25 @@
-import { TOOL_CLAUDIAN_CONSULT_SUBAGENT } from '@/core/tools/toolNames';
+import {
+  TOOL_CLAUDIAN_CONSULT_SUBAGENT,
+  TOOL_CLAUDIAN_READ_MEMORY,
+  TOOL_CLAUDIAN_READ_SOURCE,
+  TOOL_CLAUDIAN_WRITE_MEMORY,
+} from '@/core/tools/toolNames';
 
 import type {
   SessionToolConsultSubagentArgs,
   SessionToolConsultSubagentResult,
   SessionToolDestinations,
   SessionToolListDestinationsArgs,
+  SessionToolReadMemoryArgs,
+  SessionToolReadMemoryResult,
   SessionToolReadSessionArgs,
   SessionToolReadSessionResult,
+  SessionToolReadSourceArgs,
+  SessionToolReadSourceResult,
   SessionToolSendMessageArgs,
   SessionToolSendMessageResult,
+  SessionToolWriteMemoryArgs,
+  SessionToolWriteMemoryResult,
 } from '../session-tools/sessionToolSpecs';
 import type { ProviderToolPolicy } from './ProviderExecutionRequest';
 
@@ -29,7 +40,26 @@ export interface ProviderSessionToolPort {
     signal: AbortSignal,
     turnId?: string,
   ): Promise<SessionToolConsultSubagentResult>;
+  readMemory?(
+    args: SessionToolReadMemoryArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolReadMemoryResult>;
+  writeMemory?(
+    args: SessionToolWriteMemoryArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolWriteMemoryResult>;
+  readSource?(
+    args: SessionToolReadSourceArgs,
+    signal: AbortSignal,
+  ): Promise<SessionToolReadSourceResult>;
 }
+
+const PASSIVE_AUTHORIZED_TUTOR_TOOLS: ReadonlySet<string> = new Set([
+  TOOL_CLAUDIAN_CONSULT_SUBAGENT,
+  TOOL_CLAUDIAN_READ_MEMORY,
+  TOOL_CLAUDIAN_WRITE_MEMORY,
+  TOOL_CLAUDIAN_READ_SOURCE,
+]);
 
 /** Session tools are callable only under the default request policy, whatever the native approval mode. */
 export function isSessionToolPolicyAllowed(policy: ProviderToolPolicy | undefined): boolean {
@@ -37,7 +67,7 @@ export function isSessionToolPolicyAllowed(policy: ProviderToolPolicy | undefine
 }
 
 /**
- * Explicitly authorized Tutor consultation tools remain callable under the passive
+ * Explicitly authorized Tutor tools remain callable under the passive
  * Tutor tool policy without enabling unrelated session or native tools.
  */
 export function isSessionToolAuthorizedForPolicy(
@@ -45,5 +75,5 @@ export function isSessionToolAuthorizedForPolicy(
   policy: ProviderToolPolicy | undefined,
 ): boolean {
   if (isSessionToolPolicyAllowed(policy)) return true;
-  return policy?.kind === 'passive' && toolName === TOOL_CLAUDIAN_CONSULT_SUBAGENT;
+  return policy?.kind === 'passive' && PASSIVE_AUTHORIZED_TUTOR_TOOLS.has(toolName);
 }

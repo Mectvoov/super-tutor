@@ -453,7 +453,9 @@ export class ChatExecutionCoordinator {
       );
     }
 
-    const sessionTools = this.deps.restrictNativeTools ? undefined : this.deps.bindSessionTools?.(conversation.conversationId);
+    const sessionTools = (this.deps.restrictNativeTools && !this.deps.moduleRegistry && !this.deps.capabilityRegistry)
+      ? undefined
+      : this.deps.bindSessionTools?.(conversation.conversationId);
     let supervised;
     try {
       supervised = this.#supervisor.acquire(

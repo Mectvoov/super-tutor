@@ -52,6 +52,9 @@ export const TOOL_CLAUDIAN_LIST_DESTINATIONS = 'claudian_list_destinations' as c
 export const TOOL_CLAUDIAN_SEND_MESSAGE = 'claudian_send_message' as const;
 export const TOOL_CLAUDIAN_READ_SESSION = 'claudian_read_session' as const;
 export const TOOL_CLAUDIAN_CONSULT_SUBAGENT = 'claudian_consult_subagent' as const;
+export const TOOL_CLAUDIAN_READ_MEMORY = 'claudian_read_memory' as const;
+export const TOOL_CLAUDIAN_WRITE_MEMORY = 'claudian_write_memory' as const;
+export const TOOL_CLAUDIAN_READ_SOURCE = 'claudian_read_source' as const;
 
 const SCRIPT_TOOLS: readonly string[] = [TOOL_EXEC, 'js', 'mcp__cua_repl__js', TOOL_WORKFLOW];
 
@@ -81,6 +84,9 @@ export const SESSION_TOOLS = [
   TOOL_CLAUDIAN_SEND_MESSAGE,
   TOOL_CLAUDIAN_READ_SESSION,
   TOOL_CLAUDIAN_CONSULT_SUBAGENT,
+  TOOL_CLAUDIAN_READ_MEMORY,
+  TOOL_CLAUDIAN_WRITE_MEMORY,
+  TOOL_CLAUDIAN_READ_SOURCE,
 ] as const;
 export type SessionToolName = (typeof SESSION_TOOLS)[number];
 

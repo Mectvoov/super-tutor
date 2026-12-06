@@ -185,6 +185,11 @@ export default class ClaudianPlugin extends Plugin {
       this.interactiveSurfaces = interactive;
       this.registerView(SURFACE_VIEW, leaf => new InteractiveSurfaceView(leaf, interactive));
       this.registerMarkdownCodeBlockProcessor(SURFACE_FENCE, (text, el, context) => context.addChild(interactive.createInline(el, text)));
+      this.addCommand({
+        id: 'open-saved-interactive',
+        name: 'Open saved interactive components',
+        callback: () => { void interactive.openSaved().catch(() => new Notice('Open a chat session to recover its saved components.')); },
+      });
       this.registerView(
         VIEW_TYPE_CLAUDIAN,
         (leaf) => new ClaudianView(leaf, this.chatHost)

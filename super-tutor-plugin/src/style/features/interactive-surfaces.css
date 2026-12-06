@@ -42,3 +42,9 @@
   gap: var(--size-4-2);
   margin: var(--size-4-1);
 }
+.super-tutor-surface-simulation {
+  width: 100%;
+  min-height: 8em;
+  border: 1px solid var(--background-modifier-border);
+  background: white;
+}

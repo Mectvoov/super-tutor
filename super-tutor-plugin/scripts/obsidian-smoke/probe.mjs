@@ -55,6 +55,9 @@ export default class SmokeProbe extends Plugin {
         const fence = content => '\x60\x60\x60super-tutor-surface\n' + JSON.stringify(content) + '\n\x60\x60\x60';
         const render = target => renderer.render(target, [
           fence({ version: 1, id: 'descent-smoke', kind: 'descent', start: 4 }),
+          fence({ version: 1, id: 'sim-smoke', kind: 'simulation', markup: '<p>Computed {{result}}</p><script>bad()</script>',
+            simulation: { domain: [0, 2], samples: 3, parameters: [{ name: 'scale', label: 'Scale', value: 2, min: 1, max: 4, step: 1 }],
+              series: [{ label: 'Output', expression: ['mul', 'scale', 'x'] }] } }),
           fence({ version: 1, id: 'board-smoke', kind: 'whiteboard', nodes: [{ id: 'start', x: 50, y: 50, text: 'Start' }] }),
         ].join('\n\n'));
         const wait = async predicate => {
@@ -70,7 +73,7 @@ export default class SmokeProbe extends Plugin {
           await render(first);
           const ready = await wait(() => first.querySelector('canvas') && first.querySelector('.super-tutor-surface-canvas'));
           const slider = first.querySelector('input[type=range]');
-          if (!ready || !slider) return { rendered: false, controls: false, board: false, persisted: false };
+          if (!ready || !slider) return { rendered: false, controls: false, board: false, persisted: false, simulation: false };
           const before = first.innerText;
           slider.value = '0.30';
           slider.dispatchEvent(new window.Event('input'));
@@ -80,10 +83,19 @@ export default class SmokeProbe extends Plugin {
           const added = first.querySelectorAll('.super-tutor-surface-canvas g').length === 2;
           click('Undo');
           const undone = first.querySelectorAll('.super-tutor-surface-canvas g').length === 1;
+          const sliderGroup = first.querySelectorAll('input[type=range]');
+          const simulationSlider = sliderGroup[1];
+          const iframe = first.querySelector('iframe.super-tutor-surface-simulation');
+          if (simulationSlider) {
+            simulationSlider.value = '3';
+            simulationSlider.dispatchEvent(new window.Event('input'));
+          }
+          const simulation = !!iframe && iframe.getAttribute('sandbox') === '' && iframe.srcdoc.includes('Computed 6')
+            && iframe.srcdoc.includes('&lt;script&gt;') && !iframe.srcdoc.includes('<script>');
           const second = root.createDiv();
           await render(second);
           const persisted = await wait(() => second.querySelector('input[type=range]')?.value === '0.3');
-          return { rendered: true, controls, board: added && undone, persisted };
+          return { rendered: true, controls, board: added && undone, persisted, simulation };
         } finally {
           renderer.dispose();
           component.unload();

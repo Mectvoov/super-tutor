@@ -71,6 +71,7 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
             kind: 'short',
             prompt: 'What is the derivative of x^2?',
             referenceAnswer: '2x',
+            hints: ['Use the power rule.'],
           });
         }
         if (systemPrompt.includes('flashcards')) {
@@ -87,6 +88,13 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
     const lm = comp.services.learningManagement!;
     const sm = comp.services.surfacesManagement!;
     const pm = comp.services.platformManagement!;
+
+    const surfaceSignal = new AbortController().signal;
+    const temporary = await lm.generateTemporaryQuestion!('Power rule practice', surfaceSignal);
+    expect(temporary.hints).toEqual(['Use the power rule.']);
+    expect(await lm.gradeTemporaryQuestion!(temporary, '2x', surfaceSignal))
+      .toMatchObject({ finalResult: 'correct' });
+    expect(lm.listTopics()).toHaveLength(0);
 
     // 1. Cross-module flow: Curriculum -> Interactive Tutor -> Answer -> Mastery + Flashcards -> Calendar + Tasks + Analytics
     const draft = await lm.createCurriculumDraft({
@@ -106,6 +114,19 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
     expect(cardTurn.turnEnded).toBe(true);
     expect(cardTurn.questionCard).toBeDefined();
     await lm.runInteractiveTutorStep({ topicId: topic.id, learnerMessage: '2x' });
+
+    const objectiveId = topic.modules[0].objectives[0].id;
+    const firstSurface = await lm.generateSurfaceQuestion!(topic.id, objectiveId, surfaceSignal);
+    const secondSurface = await lm.generateSurfaceQuestion!(topic.id, objectiveId, surfaceSignal);
+    expect(firstSurface.interactionId).not.toBe(secondSurface.interactionId);
+    const surfaceVerdict = await lm.submitSurfaceQuestion!(firstSurface, '2x', 1, surfaceSignal);
+    expect(surfaceVerdict.attemptId).toBeDefined();
+    expect(surfaceVerdict.mastery).not.toBeNull();
+    const duplicate = await lm.submitSurfaceQuestion!(firstSurface, '0', 0, surfaceSignal);
+    expect(duplicate.attemptId).toBe(surfaceVerdict.attemptId);
+    expect(duplicate.finalResult).toBe('correct');
+    const secondVerdict = await lm.submitSurfaceQuestion!(secondSurface, '2x', 0, surfaceSignal);
+    expect(secondVerdict.attemptId).not.toBe(surfaceVerdict.attemptId);
 
     // Source-linked flashcard + Calendar event + Objective-linked task
     const cards = await sm.generateFlashcardsFromSource({

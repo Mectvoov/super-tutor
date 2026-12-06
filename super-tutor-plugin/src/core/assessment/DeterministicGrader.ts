@@ -13,6 +13,7 @@ export interface InteractiveQuestionCard {
   readonly kpId: string;
   readonly kind: QuestionKind;
   readonly answerMode?: 'multiple' | 'blank';
+  readonly hints?: readonly string[];
   readonly prompt: string;
   readonly options?: readonly { readonly label: string; readonly text: string }[];
   readonly referenceAnswer: string;

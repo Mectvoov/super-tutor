@@ -735,6 +735,17 @@ export async function createTutorRuntimeComposition(options: {
       }
       return learningEngine.generateAndPresentQuestionCard(input);
     },
+    generateSurfaceQuestion: (topicId, kpId, signal) => moduleRegistry.isModuleReady('learning-engine')
+      ? learningEngine.generateAndPresentQuestionCard({ topicId, kpId, signal, detached: true })
+      : Promise.reject(new Error('The learning module is disabled.')),
+    generateTemporaryQuestion: (subject, signal) => moduleRegistry.isModuleReady('learning-engine')
+      ? learningEngine.generateTemporaryQuestion(subject, signal)
+      : Promise.reject(new Error('The learning module is disabled.')),
+    gradeTemporaryQuestion: (card, answer, signal) => learningEngine.gradeTemporaryQuestion(card, answer, signal),
+    submitSurfaceQuestion: (card, answer, hints, signal) => learningEngine.submitSurfaceQuestionAnswer(card, answer, hints, signal),
+    promoteTemporaryQuestion: (subject, card, answer, hints, signal) => moduleRegistry.isModuleReady('learning-engine')
+      ? learningEngine.promoteTemporaryQuestion(subject, card, answer, hints, signal)
+      : Promise.reject(new Error('The learning module is disabled.')),
     submitQuestionAnswer: (topicId, interactionId, userAnswer) =>
       learningEngine.submitQuestionAnswer({ topicId, interactionId, userAnswer }),
     repairQuestion: (input) => learningEngine.repairQuestion(input),

@@ -1,4 +1,4 @@
-import type { SurfaceAction, SurfaceDescription, SurfaceState } from '@/core/interactive/SurfaceProtocol';
+import type { QuizProgress, SurfaceAction, SurfaceDescription, SurfaceState } from '@/core/interactive/SurfaceProtocol';
 import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
 
 export function mountQuiz(
@@ -8,100 +8,145 @@ export function mountQuiz(
   initial: Extract<SurfaceState, { kind: 'quiz' }>,
   dispatch: (action: SurfaceAction) => void,
   canAct: () => boolean,
-): void {
-  if (!learning) { panel.createEl('p', { text: 'Learning management is unavailable.' }); return; }
-  const topics = learning.listTopics();
-  if (!topics.length) {
-    panel.createEl('p', { text: 'Create a learning path in the learning dashboard to generate and grade questions.' });
-    return;
+  openLearning: () => void,
+): () => void {
+  if (!learning) {
+    panel.createEl('p', { text: 'Learning management is unavailable.' });
+    return () => undefined;
   }
+  const topics = learning.listTopics();
+  const subject = surface.subject || surface.title || 'the concept being discussed in this lesson';
   const select = panel.createEl('select', { attr: { 'aria-label': 'Learning topic' } });
+  select.createEl('option', { text: 'Temporary practice', value: '' });
   for (const topic of topics) select.createEl('option', { text: topic.goal.title, value: topic.id });
-  if (surface.topicId && topics.some(topic => topic.id === surface.topicId)) select.value = surface.topicId;
+  const selected = initial.progress?.card.topicId ?? surface.topicId ?? '';
+  if (topics.some(topic => topic.id === selected)) select.value = selected;
   const next = panel.createEl('button', { text: 'Generate question', attr: { type: 'button' } });
+  const dashboard = panel.createEl('button', { text: 'Open learning dashboard', attr: { type: 'button' } });
+  dashboard.onclick = openLearning;
   const content = panel.createDiv();
   const status = panel.createDiv({ attr: { role: 'status', 'aria-live': 'polite' } });
-  status.setText(initial.feedback ?? '');
-  let busy = false;
+  let progress = initial.progress;
+  let pending: AbortController | undefined;
+  let disposed = false;
+  const save = (value: QuizProgress) => { progress = value; dispatch({ type: 'quiz-progress', progress: value }); };
+  const cancel = panel.createEl('button', { text: 'Cancel assessment action', attr: { type: 'button' } });
+  cancel.disabled = true;
+  cancel.onclick = () => pending?.abort();
 
-  const guarded = async (working: string, action: () => Promise<void>): Promise<void> => {
-    if (busy) return;
+  const guarded = async (working: string, run: (signal: AbortSignal) => Promise<void>): Promise<void> => {
+    if (pending || disposed) return;
     if (!canAct()) { status.setText('Switch to the originating learner profile first.'); return; }
-    busy = true;
+    pending = new AbortController();
+    const { signal } = pending;
     select.disabled = true;
     next.disabled = true;
+    cancel.disabled = false;
     status.setText(working);
     try {
-      await action();
+      await run(signal);
     } catch (error) {
-      status.setText(error instanceof Error ? error.message : 'The assessment action failed.');
+      if (!disposed) status.setText(signal.aborted ? 'Assessment action cancelled.'
+        : error instanceof Error ? error.message : 'The assessment action failed.');
     } finally {
-      busy = false;
-      select.disabled = false;
-      next.disabled = false;
+      pending = undefined;
+      if (!disposed) {
+        select.disabled = false;
+        next.disabled = false;
+        cancel.disabled = true;
+      }
     }
   };
 
   const render = () => {
-    const card = learning.getPendingCard(select.value);
     content.empty();
-    if (!card) return;
+    const state = progress;
+    if (!state) return;
+    const { card } = state;
     content.createEl('p', { text: card.prompt });
     const form = content.createEl('form');
+    const hints = card.hints?.length ? card.hints : surface.hints ?? [];
     let readAnswer: () => string;
     if (card.kind === 'choice' && card.options?.length) {
       const multiple = card.answerMode === 'multiple';
       const options = form.createEl('fieldset');
       options.createEl('legend', { text: multiple ? 'Select all correct answers' : 'Choose an answer' });
+      const selectedAnswers = new Set(state.answer.split(','));
       for (const option of card.options) {
         const label = options.createEl('label', { cls: 'super-tutor-surface-choice' });
-        label.createEl('input', { type: multiple ? 'checkbox' : 'radio',
+        const input = label.createEl('input', { type: multiple ? 'checkbox' : 'radio',
           attr: { name: 'surface-answer', value: option.label, ...(!multiple ? { required: '' } : {}) } });
+        input.checked = selectedAnswers.has(option.label);
+        input.disabled = !!state.feedback;
         label.createSpan({ text: option.text });
       }
-      readAnswer = () => {
-        return new FormData(form).getAll('surface-answer').filter(value => typeof value === 'string').join(',');
-      };
+      readAnswer = () => new FormData(form).getAll('surface-answer').filter(value => typeof value === 'string').join(',');
     } else {
       const field = card.answerMode === 'blank'
         ? form.createEl('input', { type: 'text', attr: { 'aria-label': 'Fill in the blank', required: '', maxlength: '1000' } })
         : form.createEl('textarea', { attr: { 'aria-label': 'Your answer', required: '', maxlength: '2000', rows: '2' } });
+      field.value = state.answer;
+      field.disabled = !!state.feedback;
       readAnswer = () => field.value.trim();
     }
-    if (surface.hints?.length) {
-      let index = 0;
-      const hints = form.createDiv();
+    form.onchange = () => {
+      if (progress && !progress.feedback) save({ ...progress, answer: readAnswer() });
+    };
+    if (hints.length) {
+      for (const hint of hints.slice(0, state.hintsUsed)) form.createEl('p', { text: hint });
       const reveal = form.createEl('button', { text: 'Show next hint', attr: { type: 'button' } });
-      reveal.onclick = () => {
-        hints.createEl('p', { text: surface.hints![index++] });
-        reveal.disabled = index >= surface.hints!.length;
-      };
+      reveal.disabled = state.hintsUsed >= hints.length || !!state.feedback;
+      reveal.onclick = () => { save({ ...state, answer: readAnswer(), hintsUsed: state.hintsUsed + 1 }); render(); };
+    }
+    if (state.feedback) {
+      status.setText(state.feedback);
+      if (!card.topicId && !state.promoted && learning.promoteTemporaryQuestion) {
+        const promote = content.createEl('button', { text: 'Confirm and add to a learning path', attr: { type: 'button' } });
+        promote.onclick = () => { void guarded('Creating a learning path…', async signal => {
+          const topic = await learning.promoteTemporaryQuestion!(subject, card, state.answer, state.hintsUsed, signal);
+          if (disposed || signal.aborted) return;
+          save({ ...state, promoted: true, feedback: `${state.feedback ?? ''} · Added to ${topic.goal.title}.` });
+          render();
+        }); };
+      }
+      return;
     }
     const submit = form.createEl('button', { text: 'Submit answer', attr: { type: 'submit' } });
-    form.addEventListener('submit', (event) => {
+    form.onsubmit = event => {
       event.preventDefault();
       const answer = readAnswer();
-      if (!answer || busy) return;
+      if (!answer || pending) return;
       submit.disabled = true;
-      void guarded('Grading…', async () => {
-        const verdict = await learning.submitQuestionAnswer(card.topicId, card.interactionId, answer);
-        const feedback = `${verdict.finalResult} · ${verdict.semantic?.feedback ?? verdict.deterministic.explanation}`;
-        dispatch({ type: 'quiz-feedback', feedback: feedback.slice(0, 4000) });
-        status.setText(feedback);
+      const hintsUsed = progress?.hintsUsed ?? state.hintsUsed;
+      void guarded('Grading…', async signal => {
+        if (card.topicId ? !learning.submitSurfaceQuestion : !learning.gradeTemporaryQuestion) throw new Error('Grading is unavailable.');
+        const verdict = card.topicId
+          ? await learning.submitSurfaceQuestion!(card, answer, hintsUsed, signal)
+          : await learning.gradeTemporaryQuestion!(card, answer, signal);
+        if (disposed || signal.aborted) return;
+        const evidence = [verdict.attemptId ? `Attempt ${verdict.attemptId}` : '', verdict.mastery ? 'Mastery updated' : ''].filter(Boolean);
+        const feedback = [verdict.finalResult, verdict.semantic?.feedback ?? verdict.deterministic.explanation, ...evidence].join(' · ');
+        save({ card, answer, hintsUsed, feedback: feedback.slice(0, 4000), attemptId: verdict.attemptId });
         render();
-      }).finally(() => { submit.disabled = false; });
-    });
+      }).finally(() => { if (!disposed) submit.disabled = false; });
+    };
   };
-  select.onchange = () => { status.setText(''); render(); };
-  next.onclick = () => { void guarded('Generating…', async () => {
+  next.onclick = () => { void guarded('Generating…', async signal => {
     const topicId = select.value;
-    const decision = learning.getNextObjective(topicId);
-    if (!decision.objective) { status.setText('This learning path has no pending objective.'); return; }
-    if (!learning.getPendingCard(topicId)) {
-      await learning.generateAndPresentQuestionCard({ topicId, kpId: decision.objective.id });
+    let card;
+    if (topicId) {
+      const objective = learning.getNextObjective(topicId).objective;
+      if (!objective) { status.setText('This learning path has no pending objective.'); return; }
+      card = await learning.generateSurfaceQuestion?.(topicId, objective.id, signal);
+    } else {
+      card = await learning.generateTemporaryQuestion?.(subject, signal);
     }
+    if (disposed || signal.aborted) return;
+    if (!card) throw new Error('Question generation is unavailable.');
+    save({ card, answer: '', hintsUsed: 0 });
     status.setText('');
     render();
   }); };
   render();
+  return () => { disposed = true; pending?.abort(); };
 }

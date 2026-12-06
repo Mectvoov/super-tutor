@@ -269,7 +269,7 @@ export async function checkHost(cdp, { vault, artifactDir, signal, check, coexis
   });
   await check('interactive-chat-surfaces', async () => {
     const result = await evaluate('__claudianSmokeProbe.interactiveSurfaces()');
-    assert.deepEqual(result, { rendered: true, controls: true, board: true, persisted: true });
+    assert.deepEqual(result, { rendered: true, controls: true, board: true, persisted: true, simulation: true });
     return result;
   });
   await check('view-close-reopen', async () => {

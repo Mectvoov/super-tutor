@@ -1,3 +1,7 @@
+import type { InteractiveQuestionCard } from '@/core/assessment/DeterministicGrader';
+
+import { decodeSimulation, type ParameterValues, parameterValues, type Simulation } from './Simulation';
+
 export interface BoardNode {
   readonly id: string;
   readonly x: number;
@@ -15,20 +19,33 @@ export interface BoardDrawing {
 type SurfaceBase = { readonly version: 1; readonly id: string; readonly title?: string };
 export type SurfaceDescription = SurfaceBase & (
   | { readonly kind: 'descent'; readonly learningRate?: number; readonly start?: number }
-  | { readonly kind: 'quiz'; readonly topicId?: string; readonly hints?: readonly string[] }
+  | { readonly kind: 'quiz'; readonly topicId?: string; readonly subject?: string; readonly hints?: readonly string[] }
   | { readonly kind: 'whiteboard'; readonly nodes?: readonly BoardNode[]; readonly links?: readonly BoardLink[] }
   | { readonly kind: 'mermaid'; readonly diagram: string }
+  | { readonly kind: 'chart' | 'simulation'; readonly simulation: Simulation; readonly markup?: string }
 );
+
+export interface QuizProgress {
+  readonly card: InteractiveQuestionCard;
+  readonly answer: string;
+  readonly hintsUsed: number;
+  readonly feedback?: string;
+  readonly attemptId?: string;
+  readonly promoted?: boolean;
+}
 
 export type SurfaceState =
   | { readonly kind: 'descent'; readonly rate: number }
-  | { readonly kind: 'quiz'; readonly feedback?: string }
+  | { readonly kind: 'quiz'; readonly feedback?: string; readonly progress?: QuizProgress }
   | { readonly kind: 'whiteboard'; readonly drawing: BoardDrawing; readonly undo: readonly BoardDrawing[]; readonly redo: readonly BoardDrawing[] }
-  | { readonly kind: 'mermaid' };
+  | { readonly kind: 'mermaid' }
+  | { readonly kind: 'chart' | 'simulation'; readonly values: ParameterValues };
 
 export type SurfaceAction =
   | { readonly type: 'descent-rate'; readonly rate: number }
+  | { readonly type: 'quiz-progress'; readonly progress: QuizProgress }
   | { readonly type: 'quiz-feedback'; readonly feedback: string }
+  | { readonly type: 'parameters'; readonly values: ParameterValues }
   | { readonly type: 'board-edit'; readonly drawing: BoardDrawing }
   | { readonly type: 'board-undo' }
   | { readonly type: 'board-redo' };
@@ -72,13 +89,19 @@ export function decodeSurfaceValue(value: unknown): SurfaceDescription | null {
         || (value.start !== undefined && !num(value.start, -10, 10))) return null;
       break;
     case 'quiz':
-      if (!allowed(value, [...base, 'topicId', 'hints'])
+      if (!allowed(value, [...base, 'topicId', 'subject', 'hints'])
         || (value.topicId !== undefined && !key(value.topicId))
+        || (value.subject !== undefined && !limited(value.subject, 180))
         || (value.hints !== undefined && (!Array.isArray(value.hints) || value.hints.length > 4 || !value.hints.every(hint => limited(hint, 300))))) return null;
       break;
     case 'whiteboard':
       if (!allowed(value, [...base, 'nodes', 'links'])
         || !drawing({ nodes: value.nodes ?? [], links: value.links ?? [], strokes: [] })) return null;
+      break;
+    case 'chart':
+    case 'simulation':
+      if (!allowed(value, [...base, 'simulation', 'markup']) || !decodeSimulation(value.simulation)
+        || (value.markup !== undefined && (value.kind !== 'simulation' || !limited(value.markup, 8000)))) return null;
       break;
     case 'mermaid':
       if (!allowed(value, [...base, 'diagram']) || !limited(value.diagram, 8000)
@@ -101,6 +124,7 @@ export function decodeSurface(text: string): SurfaceDescription | null {
 
 export function initialSurfaceState(surface: SurfaceDescription): SurfaceState {
   if (surface.kind === 'descent') return { kind: 'descent', rate: surface.learningRate ?? 0.2 };
+  if (surface.kind === 'chart' || surface.kind === 'simulation') return { kind: surface.kind, values: parameterValues(surface.simulation) };
   if (surface.kind === 'whiteboard') {
     return { kind: 'whiteboard', drawing: { nodes: surface.nodes ?? [], links: surface.links ?? [], strokes: [] }, undo: [], redo: [] };
   }
@@ -110,17 +134,40 @@ export function initialSurfaceState(surface: SurfaceDescription): SurfaceState {
 export function restoreSurfaceState(surface: SurfaceDescription, persisted: unknown): SurfaceState {
   const fallback = initialSurfaceState(surface);
   if (!own(persisted) || persisted.kind !== surface.kind) return fallback;
+  if (surface.kind === 'chart' || surface.kind === 'simulation') {
+    return { kind: surface.kind, values: parameterValues(surface.simulation, persisted.values) };
+  }
   if (persisted.kind === 'descent' && num(persisted.rate, 0.01, 0.99)) return { kind: 'descent', rate: persisted.rate };
-  if (persisted.kind === 'quiz' && limited(persisted.feedback, 4000)) return { kind: 'quiz', feedback: persisted.feedback };
+  if (persisted.kind === 'quiz') {
+    return { kind: 'quiz', feedback: limited(persisted.feedback, 4000) ? persisted.feedback : undefined,
+      progress: validQuizProgress(persisted.progress) ? persisted.progress : undefined };
+  }
   if (persisted.kind === 'whiteboard' && drawing(persisted.drawing)) {
     return { kind: 'whiteboard', drawing: persisted.drawing, undo: [], redo: [] };
   }
   return fallback;
 }
 
+function validQuizProgress(progress: unknown): progress is QuizProgress {
+  if (!own(progress) || !own(progress.card)) return false;
+  const card = progress.card;
+  return key(card.interactionId) && limited(card.topicId, 100) && limited(card.kpId, 100)
+    && ['choice', 'short', 'open'].includes(typeof card.kind === 'string' ? card.kind : '')
+    && limited(card.prompt, 4000) && limited(card.referenceAnswer, 2000)
+    && limited(card.contractFingerprint, 128) && card.forceTurnEnd === true
+    && (card.hints === undefined || (Array.isArray(card.hints) && card.hints.length <= 4 && card.hints.every(hint => limited(hint, 300))))
+    && (card.options === undefined || (Array.isArray(card.options) && card.options.length <= 12 && card.options.every(option =>
+      own(option) && limited(option.label, 12) && limited(option.text, 400))))
+    && limited(progress.answer, 2000) && num(progress.hintsUsed, 0, 4) && Number.isInteger(progress.hintsUsed)
+    && (progress.feedback === undefined || limited(progress.feedback, 4000))
+    && (progress.attemptId === undefined || limited(progress.attemptId, 150));
+}
+
 export function reduceSurfaceState(state: SurfaceState, action: SurfaceAction): SurfaceState {
   if (state.kind === 'descent' && action.type === 'descent-rate' && num(action.rate, 0.01, 0.99)) return { ...state, rate: action.rate };
+  if (state.kind === 'quiz' && action.type === 'quiz-progress' && validQuizProgress(action.progress)) return { ...state, progress: action.progress };
   if (state.kind === 'quiz' && action.type === 'quiz-feedback' && limited(action.feedback, 4000)) return { ...state, feedback: action.feedback };
+  if ((state.kind === 'chart' || state.kind === 'simulation') && action.type === 'parameters') return { ...state, values: action.values };
   if (state.kind !== 'whiteboard') return state;
   if (action.type === 'board-edit' && drawing(action.drawing)) {
     return { ...state, drawing: action.drawing, undo: [...state.undo.slice(-19), state.drawing], redo: [] };
@@ -151,8 +198,39 @@ export const SURFACE_PROMPT = [
   'For interactive learning in Super Tutor, optionally emit a closed super-tutor-surface Markdown fence containing one JSON object.',
   'Use version:1, a unique id of letters/numbers/underscore/hyphen, optional title, and one supported kind.',
   'descent: optional learningRate between 0.01 and 0.99 and start between -10 and 10. It visualizes gradient descent on x².',
-  'quiz: optional topicId of an existing learning topic. The host generates and assesses questions through the learning engine. Do not put an answer into the component.',
+  'quiz: optional subject and topicId. With no learning path the learner can try a temporary question. The host generates and assesses questions through the learning engine. Do not put an answer into the component.',
   'whiteboard: optional nodes [{id,x,y,text,shape}] in a 600×340 space and links [{from,to}] between node ids.',
   'mermaid: diagram string containing plain Mermaid syntax without links, HTML or directives.',
-  'Never use code execution or HTML in these descriptions. Learner actions appear as an explicitly sent follow-up.',
+  'chart or simulation: simulation={domain:[min,max],samples:2..160,parameters:[{name,label,min,max,step,value}], series:[{label,expression}]}.',
+  'Expressions use numeric constants, x, a declared parameter name, or arrays with operators add,sub,mul,div,pow,sin,cos,abs,sqrt first. simulation can also contain safe markup with {{parameter}} placeholders.',
+  'A learner follow-up includes a structured event with component id, revision, event id, definition and state. To change the same component, emit a version 1 kind update fence containing eventId, revision, and a full replacement description as surface. Preserve its id and kind. Do not send unsolicited updates.',
+  'Never provide executable code. Learner actions are sent explicitly.',
 ].join('\n');
+
+export interface SurfaceUpdate {
+  readonly eventId: string;
+  readonly revision: number;
+  readonly surface: SurfaceDescription;
+}
+
+export function decodeSurfaceUpdate(text: string): SurfaceUpdate | null {
+  if (text.length > 24_000) return null;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (!own(value) || value.version !== 1 || value.kind !== 'update'
+      || !allowed(value, ['version', 'kind', 'eventId', 'revision', 'surface'])
+      || !key(value.eventId) || !num(value.revision, 0, Number.MAX_SAFE_INTEGER)
+      || !Number.isInteger(value.revision)) return null;
+    const surface = decodeSurfaceValue(value.surface);
+    return surface ? { eventId: value.eventId, revision: value.revision, surface } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function canApplySurfaceUpdate(
+  current: { readonly revision: number; readonly eventId?: string; readonly kind: SurfaceDescription['kind'] },
+  update: SurfaceUpdate,
+): boolean {
+  return current.eventId === update.eventId && current.revision === update.revision && current.kind === update.surface.kind;
+}

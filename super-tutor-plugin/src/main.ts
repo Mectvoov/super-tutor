@@ -92,6 +92,7 @@ export default class ClaudianPlugin extends Plugin {
   private conversationLifecycle!: ConversationLifecycle;
   private vaultContentEvents!: VaultContentEvents;
   private tutorRuntime!: TutorRuntimeComposition;
+  private interactiveSurfaces?: InteractiveSurfaceRuntime;
   private settingsTab: ClaudianSettingTab | null = null;
   private readonly views = new ClaudianViews(
     this.app.workspace,
@@ -169,6 +170,11 @@ export default class ClaudianPlugin extends Plugin {
           await adapter.ensureManagedFolder(surfaceFolder);
           await adapter.writeManagedFile(`${surfaceFolder}/${key}.json`, JSON.stringify(state));
         },
+        openLearning: () => {
+          const port = this.tutorRuntime.services.learningManagement;
+          if (port) new TutorLearningModal(this.app, port).open();
+        },
+        cancel: async session => { await this.sessionMessaging.sendAsUser(session, { mode: 'interrupt' }); },
         send: async (session, text) => {
           const result = await this.sessionMessaging.sendAsUser(session, { text });
           if (result !== 'started' && result !== 'queued' && result !== 'steered') {
@@ -176,6 +182,7 @@ export default class ClaudianPlugin extends Plugin {
           }
         },
       });
+      this.interactiveSurfaces = interactive;
       this.registerView(SURFACE_VIEW, leaf => new InteractiveSurfaceView(leaf, interactive));
       this.registerMarkdownCodeBlockProcessor(SURFACE_FENCE, (text, el, context) => context.addChild(interactive.createInline(el, text)));
       this.registerView(
@@ -451,6 +458,7 @@ export default class ClaudianPlugin extends Plugin {
       onChanged: () => this.chatViews.notifyConversationListChanged(),
       onStatusChanged: () => this.chatViews.notifySessionStatusChanged(),
       onSessionSettled: sessionId => {
+        this.interactiveSurfaces?.finishTurn(sessionId);
         this.app.workspace.trigger(CLAUDIAN_TURN_ENDED_EVENT, { sessionId } satisfies ClaudianTurnEndedEvent);
       },
       onSessionSignal: (sessionId, signal) => {

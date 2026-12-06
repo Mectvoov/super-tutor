@@ -117,18 +117,19 @@ export function mountBoard(
         event.stopPropagation();
         const start = position(event);
         g.setPointerCapture(event.pointerId);
+        const lifetime = new AbortController();
         const move = (next: PointerEvent) => {
           const at = position(next);
           g.setAttribute('transform', `translate(${node.x + at.x - start.x} ${node.y + at.y - start.y})`);
         };
-        g.addEventListener('pointermove', move);
-        g.addEventListener('pointercancel', () => { g.removeEventListener('pointermove', move); render(); }, { once: true });
+        g.addEventListener('pointermove', move, { signal: lifetime.signal });
+        g.addEventListener('pointercancel', () => { lifetime.abort(); render(); }, { once: true, signal: lifetime.signal });
         g.addEventListener('pointerup', (next) => {
-          g.removeEventListener('pointermove', move);
+          lifetime.abort();
           const at = position(next);
           const moved = { ...node, x: Math.min(600, Math.max(0, node.x + at.x - start.x)), y: Math.min(340, Math.max(0, node.y + at.y - start.y)) };
           save({ ...state.drawing, nodes: state.drawing.nodes.map(item => item.id === node.id ? moved : item) });
-        }, { once: true });
+        }, { once: true, signal: lifetime.signal });
       });
     }
     boardStatus.setText(`${nodes.length} shapes · ${links.length} connections`);
@@ -137,6 +138,7 @@ export function mountBoard(
   svg.addEventListener('pointerdown', (event) => {
     if (mode !== 'draw' || state.drawing.strokes.length >= 48) return;
     svg.setPointerCapture(event.pointerId);
+    const lifetime = new AbortController();
     const trail = [position(event)];
     const stroke = line(trail, 'super-tutor-surface-board-stroke');
     const move = (next: PointerEvent) => {
@@ -144,12 +146,12 @@ export function mountBoard(
       trail.push(position(next));
       stroke.setAttribute('points', trail.map(p => `${p.x},${p.y}`).join(' '));
     };
-    svg.addEventListener('pointermove', move);
-    svg.addEventListener('pointercancel', () => { svg.removeEventListener('pointermove', move); stroke.remove(); }, { once: true });
+    svg.addEventListener('pointermove', move, { signal: lifetime.signal });
+    svg.addEventListener('pointercancel', () => { lifetime.abort(); stroke.remove(); }, { once: true, signal: lifetime.signal });
     svg.addEventListener('pointerup', () => {
-      svg.removeEventListener('pointermove', move);
+      lifetime.abort();
       save({ ...state.drawing, strokes: [...state.drawing.strokes, trail] });
-    }, { once: true });
+    }, { once: true, signal: lifetime.signal });
   });
   render();
   return (next) => { if (next.kind === 'whiteboard') { state = next; render(); } };

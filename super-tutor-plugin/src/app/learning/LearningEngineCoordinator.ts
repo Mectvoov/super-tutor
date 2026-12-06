@@ -219,6 +219,7 @@ export class LearningEngineCoordinator {
     readonly kpId: string;
     readonly sourceText?: string;
     readonly nowMs?: number;
+    readonly detached?: boolean;
     readonly signal?: AbortSignal;
   }): Promise<InteractiveQuestionCard> {
     const topic = this.pathStore.getTopic(input.topicId);
@@ -226,49 +227,86 @@ export class LearningEngineCoordinator {
     const objective = listAllObjectives(topic.modules).find(o => o.id === input.kpId);
     if (!objective) throw new Error(`Objective "${input.kpId}" not found in topic "${input.topicId}".`);
 
-    const raw = await this.executor({
-      systemPrompt: 'Generate one assessment question as strict JSON: {"kind":"choice|short|open","answerMode":"multiple|blank (omit otherwise)","prompt":"...","options":[{"label":"A","text":"..."}],"referenceAnswer":"...","sourceQuote":"..."}. For multiple-choice with multiple correct options, set kind=choice and answerMode=multiple and return comma-separated labels. For fill-in-the-blank, set kind=short and answerMode=blank.',
-      userPrompt: [
-        `Objective: ${objective.title} (${objective.knowledgeType}) — ${objective.description}`,
-        input.sourceText ? `Source text (quote verbatim if citing):\n${input.sourceText.slice(0, 1200)}` : '',
-      ].filter(Boolean).join('\n\n'),
-      signal: input.signal,
-    });
-
-    const jsonMatch = /\{[\s\S]*\}/.exec(raw);
-    if (!jsonMatch) {
-      throw new Error('Provider question generator did not return valid JSON.');
-    }
-    const parsed = JSON.parse(jsonMatch[0]) as {
-      kind?: InteractiveQuestionCard['kind'];
-      answerMode?: InteractiveQuestionCard['answerMode'];
-      prompt?: string;
-      options?: InteractiveQuestionCard['options'];
-      referenceAnswer?: string;
-      sourceQuote?: string;
-    };
-    if (!parsed.prompt?.trim() || !parsed.referenceAnswer?.trim()) {
-      throw new Error('Generated question is missing required prompt or referenceAnswer.');
-    }
-    if (input.sourceText && parsed.sourceQuote) {
-      const quoteValid = this.semanticJudge.validateQuestionSourceQuote(input.sourceText, parsed.sourceQuote);
-      if (!quoteValid) {
-        throw new Error('Generated question failed verbatim source-quote grounding check.');
-      }
-    }
-
+    const question = await this.requestSurfaceQuestion(
+      `${objective.title} (${objective.knowledgeType}) — ${objective.description}`, input.sourceText, input.signal, isQualitativeKnowledgeType(objective.knowledgeType) ? 'open' : 'short',
+    );
     return this.presentQuestionCard({
+      ...question,
       topicId: input.topicId,
       kpId: input.kpId,
-      kind: parsed.kind ?? (isQualitativeKnowledgeType(objective.knowledgeType) ? 'open' : 'short'),
-      answerMode: parsed.kind === 'choice' && parsed.answerMode === 'multiple' ? 'multiple'
-        : parsed.kind === 'short' && parsed.answerMode === 'blank' ? 'blank' : undefined,
-      prompt: parsed.prompt.trim(),
-      options: parsed.options,
-      referenceAnswer: parsed.referenceAnswer.trim(),
-      sourceQuote: parsed.sourceQuote?.trim(),
       nowMs: input.nowMs,
+      detached: input.detached,
     });
+  }
+
+  async generateTemporaryQuestion(subject: string, signal?: AbortSignal): Promise<InteractiveQuestionCard> {
+    const question = await this.requestSurfaceQuestion(subject.slice(0, 200), undefined, signal);
+    return this.presentQuestionCard({ ...question, topicId: '', kpId: '', detached: true });
+  }
+
+  async gradeTemporaryQuestion(card: InteractiveQuestionCard, answer: string, signal?: AbortSignal) {
+    if (card.topicId) throw new Error('This question belongs to a learning path.');
+    signal?.throwIfAborted();
+    const deterministic = gradeDeterministically(card, answer);
+    if (!deterministic.needsSemanticJudge) return { finalResult: deterministic.result, deterministic };
+    const { verdict } = await this.semanticJudge.judgeAnswer({
+      kpId: card.interactionId, questionPrompt: card.prompt, referenceAnswer: card.referenceAnswer,
+      learnerAnswer: answer, signal,
+    });
+    return { finalResult: verdict.result, deterministic, semantic: verdict };
+  }
+
+  async promoteTemporaryQuestion(subject: string, card: InteractiveQuestionCard, answer: string, hintsUsed: number, signal?: AbortSignal) {
+    if (card.topicId) throw new Error('This question is already part of a learning path.');
+    signal?.throwIfAborted();
+    const existing = this.pathStore.listTopics().find(topic => topic.goal.id === card.interactionId);
+    if (existing) return existing;
+    const title = subject.trim().slice(0, 120) || 'Interactive practice';
+    const draft = await this.createCurriculumDraft({
+      goal: { id: card.interactionId, title, description: card.prompt, teachingStrategy: 'probe_first' },
+      sources: [],
+    });
+    signal?.throwIfAborted();
+    const topic = await this.commitCurriculumDraft(draft.draftId, draft.stateDigest);
+    const objective = this.getNextObjective(topic.id).objective;
+    if (objective && answer.trim()) {
+      const linked = await this.presentQuestionCard({ ...card, topicId: topic.id, kpId: objective.id, detached: true });
+      await this.submitSurfaceQuestionAnswer(linked, answer, hintsUsed, signal);
+    }
+    return topic;
+  }
+
+  private async requestSurfaceQuestion(subject: string, sourceText?: string, signal?: AbortSignal, defaultKind: 'short' | 'open' = 'short') {
+    signal?.throwIfAborted();
+    const raw = await this.executor({
+      systemPrompt: 'Generate one assessment question as strict JSON with kind (choice, short or open), prompt, referenceAnswer, optional options [{label,text}], answerMode (multiple or blank), up to four progressive hints, and optional verbatim sourceQuote. Multiple-choice answers are comma-separated option labels. For a blank use kind=short.',
+      userPrompt: [subject, sourceText ? `Source text (quote verbatim if citing):\n${sourceText.slice(0, 1200)}` : ''].filter(Boolean).join('\n\n'),
+      signal,
+    });
+    signal?.throwIfAborted();
+    const json = /\{[\s\S]*\}/.exec(raw);
+    if (!json) throw new Error('Provider question generator did not return valid JSON.');
+    const value = JSON.parse(json[0]) as Partial<InteractiveQuestionCard>;
+    if (typeof value.prompt !== 'string' || !value.prompt.trim()
+      || typeof value.referenceAnswer !== 'string' || !value.referenceAnswer.trim()) {
+      throw new Error('Generated question is missing required prompt or referenceAnswer.');
+    }
+    const kind = value.kind === 'choice' || value.kind === 'short' || value.kind === 'open' ? value.kind : defaultKind;
+    const generatedOptions: readonly { readonly label: string; readonly text: string }[] = Array.isArray(value.options) ? value.options : [];
+    const options = value.options ? generatedOptions.filter(option => option && typeof option.label === 'string'
+      && typeof option.text === 'string').slice(0, 12).map(option => ({ label: option.label.slice(0, 12), text: option.text.slice(0, 400) })) : undefined;
+    if (kind === 'choice' && (!options || options.length < 2)) throw new Error('The provider did not return enough answer choices.');
+    const sourceQuote = typeof value.sourceQuote === 'string' ? value.sourceQuote.trim() : undefined;
+    if (sourceText && sourceQuote && !this.semanticJudge.validateQuestionSourceQuote(sourceText, sourceQuote)) {
+      throw new Error('Generated question failed verbatim source-quote grounding check.');
+    }
+    const answerMode = kind === 'choice' && value.answerMode === 'multiple' ? 'multiple' as const
+      : kind === 'short' && value.answerMode === 'blank' ? 'blank' as const : undefined;
+    return {
+      kind, answerMode, options, sourceQuote, prompt: value.prompt.trim().slice(0, 4000),
+      referenceAnswer: value.referenceAnswer.trim().slice(0, 2000),
+      hints: Array.isArray(value.hints) ? value.hints.filter(hint => typeof hint === 'string').slice(0, 4).map(hint => hint.slice(0, 300)) : undefined,
+    };
   }
 
   /**
@@ -453,6 +491,8 @@ export class LearningEngineCoordinator {
     readonly options?: InteractiveQuestionCard['options'];
     readonly referenceAnswer: string;
     readonly sourceQuote?: string;
+    readonly hints?: readonly string[];
+    readonly detached?: boolean;
     readonly nowMs?: number;
   }): Promise<InteractiveQuestionCard> {
     const nowMs = input.nowMs ?? Date.now();
@@ -460,10 +500,11 @@ export class LearningEngineCoordinator {
       JSON.stringify({ kpId: input.kpId, prompt: input.prompt, referenceAnswer: input.referenceAnswer }),
     );
     const card: InteractiveQuestionCard = {
-      interactionId: `card_${nowMs}_${contractFingerprint.slice(0, 8)}`,
+      interactionId: input.detached ? `card_${crypto.randomUUID()}` : `card_${nowMs}_${contractFingerprint.slice(0, 8)}`,
       topicId: input.topicId,
       kpId: input.kpId,
       kind: input.kind,
+      ...(input.hints?.length ? { hints: input.hints } : {}),
       ...(input.answerMode ? { answerMode: input.answerMode } : {}),
       prompt: input.prompt,
       ...(input.options ? { options: input.options } : {}),
@@ -473,6 +514,7 @@ export class LearningEngineCoordinator {
       forceTurnEnd: true,
       createdAtMs: nowMs,
     };
+    if (input.detached) return card;
     const rt = this.ensureTopicRuntime(input.topicId);
     this.topicRuntime.set(input.topicId, {
       ...rt,
@@ -494,6 +536,12 @@ export class LearningEngineCoordinator {
    * when needed; atomically records Ledger, Mastery, Adaptive SRS, Practice SM-2 capture,
    * and L1 Memory trace.
    */
+  submitSurfaceQuestionAnswer(card: InteractiveQuestionCard, userAnswer: string, hintsUsed: number, signal?: AbortSignal) {
+    return this.submitQuestionAnswer({ topicId: card.topicId, interactionId: card.interactionId, userAnswer, hintsUsed, signal, detached: card });
+  }
+
+  private readonly topicSubmissions = new Map<string, Promise<AnswerSubmissionResult>>();
+
   async submitQuestionAnswer(input: {
     readonly topicId: string;
     readonly interactionId: string;
@@ -501,6 +549,7 @@ export class LearningEngineCoordinator {
     readonly hintsUsed?: number;
     readonly sourceEvidenceId?: string;
     readonly nowMs?: number;
+    readonly detached?: InteractiveQuestionCard;
     readonly signal?: AbortSignal;
   }): Promise<AnswerSubmissionResult> {
     const dedupKey = `${input.topicId}:${input.interactionId}`;
@@ -509,9 +558,12 @@ export class LearningEngineCoordinator {
       return existingFlight;
     }
 
-    const task = this.executeSubmitQuestionAnswer(input).finally(() => {
+    const before = this.topicSubmissions.get(input.topicId) ?? Promise.resolve();
+    const task = before.catch(() => undefined).then(() => this.executeSubmitQuestionAnswer(input)).finally(() => {
       this.inFlightSubmissions.delete(dedupKey);
+      if (this.topicSubmissions.get(input.topicId) === task) this.topicSubmissions.delete(input.topicId);
     });
+    this.topicSubmissions.set(input.topicId, task);
     this.inFlightSubmissions.set(dedupKey, task);
     return task;
   }
@@ -523,13 +575,15 @@ export class LearningEngineCoordinator {
     readonly hintsUsed?: number;
     readonly sourceEvidenceId?: string;
     readonly nowMs?: number;
+    readonly detached?: InteractiveQuestionCard;
     readonly signal?: AbortSignal;
   }): Promise<AnswerSubmissionResult> {
     const topic = this.pathStore.getTopic(input.topicId);
     if (!topic) throw new Error(`Learning topic "${input.topicId}" not found.`);
     const rt = this.ensureTopicRuntime(input.topicId);
-    const card = rt.pendingCard;
-    if (!card || card.interactionId !== input.interactionId) {
+    input.signal?.throwIfAborted();
+    const card = input.detached ?? rt.pendingCard;
+    if (!card || card.topicId !== topic.id || card.interactionId !== input.interactionId) {
       throw new Error(`No active pending question card matching "${input.interactionId}".`);
     }
 
@@ -570,7 +624,9 @@ export class LearningEngineCoordinator {
       errorCategory = judged.verdict.errorCategory;
     }
 
-    const { attempt } = await this.ledger.recordAttempt({
+    input.signal?.throwIfAborted();
+    const { attempt, duplicate } = await this.ledger.recordAttempt({
+      ...(input.detached ? { attemptId: `surface_${card.interactionId}` } : {}),
       topicId: input.topicId,
       kpId: card.kpId,
       questionId: card.interactionId,
@@ -586,6 +642,14 @@ export class LearningEngineCoordinator {
     });
 
     const objective = listAllObjectives(topic.modules).find(o => o.id === card.kpId);
+    if (input.detached && duplicate) {
+      return {
+        attemptId: attempt.attemptId, finalResult: attempt.result, isCorrect: attempt.isCorrect,
+        deterministic: { ...gradeDeterministically(card, attempt.userAnswer), explanation: 'This answer was already recorded.' },
+        mastery: objective ? this.evaluateTopicMastery(input.topicId).find(result => result.kpId === objective.id) ?? null : null,
+        nextDecision: this.getNextObjective(input.topicId, nowMs),
+      };
+    }
     const nextQual = { ...rt.qualitativeMastery };
     const nextSrs = { ...rt.srsStates };
 
@@ -625,7 +689,7 @@ export class LearningEngineCoordinator {
       ...rt,
       qualitativeMastery: nextQual,
       srsStates: nextSrs,
-      pendingCard: finalResult === 'ungraded' ? card : null,
+      pendingCard: input.detached ? rt.pendingCard : finalResult === 'ungraded' ? card : null,
     });
     await this.persistProgress();
 

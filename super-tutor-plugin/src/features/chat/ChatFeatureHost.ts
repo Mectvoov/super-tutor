@@ -320,6 +320,14 @@ export interface TutorInteractiveStepSummary {
   readonly answerFeedback?: string;
 }
 
+export interface TutorSurfaceGrade {
+  readonly finalResult: 'correct' | 'partial' | 'incorrect' | 'ungraded';
+  readonly deterministic: DeterministicGradeOutcome;
+  readonly semantic?: BoundedSemanticVerdict;
+  readonly attemptId?: string;
+  readonly mastery?: MasteryEvaluation | null;
+}
+
 export interface TutorLearningManagementPort {
   listTopics(): readonly LearningTopic[];
   createCurriculumDraft(input: {
@@ -341,6 +349,11 @@ export interface TutorLearningManagementPort {
     readonly kpId: string;
     readonly sourceText?: string;
   }): Promise<InteractiveQuestionCard>;
+  generateSurfaceQuestion?(topicId: string, kpId: string, signal: AbortSignal): Promise<InteractiveQuestionCard>;
+  generateTemporaryQuestion?(subject: string, signal: AbortSignal): Promise<InteractiveQuestionCard>;
+  gradeTemporaryQuestion?(card: InteractiveQuestionCard, answer: string, signal: AbortSignal): Promise<TutorSurfaceGrade>;
+  submitSurfaceQuestion?(card: InteractiveQuestionCard, answer: string, hints: number, signal: AbortSignal): Promise<TutorSurfaceGrade>;
+  promoteTemporaryQuestion?(subject: string, card: InteractiveQuestionCard, answer: string, hints: number, signal: AbortSignal): Promise<LearningTopic>;
   submitQuestionAnswer(topicId: string, interactionId: string, userAnswer: string): Promise<{
     readonly finalResult: 'correct' | 'partial' | 'incorrect' | 'ungraded';
     readonly deterministic: DeterministicGradeOutcome;

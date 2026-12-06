@@ -5,6 +5,14 @@ import {
   type SubagentExecutionOutput,
   type SubagentExecutionPort,
 } from '@/app/agents/SubagentDelegationService';
+import { DocumentParserService } from '@/app/knowledge/DocumentParserService';
+import { HybridRetrievalService } from '@/app/knowledge/HybridRetrievalService';
+import { KnowledgeBaseManager } from '@/app/knowledge/KnowledgeBaseManager';
+import {
+  type ObsidianVaultPort,
+  ObsidianVaultSource,
+} from '@/app/knowledge/ObsidianVaultSource';
+import { SourceGroundingService } from '@/app/knowledge/SourceGroundingService';
 import { LearnerMemoryStore } from '@/app/memory/LearnerMemoryStore';
 import { MemoryConsolidator } from '@/app/memory/MemoryConsolidator';
 import { MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
@@ -28,6 +36,7 @@ import { ProviderRegistry } from '@/core/providers/ProviderRegistry';
 import type {
   PartnerGroupApprovalItem,
   TutorAgentsManagementPort,
+  TutorKnowledgeManagementPort,
   TutorMemoryManagementPort,
   TutorRuntimeServices,
 } from '@/features/chat/ChatFeatureHost';
@@ -38,6 +47,11 @@ export interface TutorRuntimeComposition {
   readonly memoryTraces: MemoryTraceStore;
   readonly learnerMemory: LearnerMemoryStore;
   readonly memoryConsolidator: MemoryConsolidator;
+  readonly vaultSource?: ObsidianVaultSource;
+  readonly documentParser: DocumentParserService;
+  readonly knowledgeBases: KnowledgeBaseManager;
+  readonly ragService: HybridRetrievalService;
+  readonly sourceGrounding: SourceGroundingService;
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
   readonly providerHealthTracker: ProviderHealthTracker;
@@ -185,7 +199,20 @@ function createDefaultModuleRegistry(): ModuleRegistry {
     name: 'L1–L3 Learner Memory',
     description: 'Zero-vector ULID-footnote Markdown learner memory separated from chat history',
     requires: ['core-chat'],
-    tools: ['claudian_read_memory', 'claudian_write_memory', 'claudian_read_source'],
+    tools: ['claudian_read_memory', 'claudian_write_memory'],
+  });
+  registry.register({
+    id: 'obsidian-knowledge',
+    name: 'Obsidian Knowledge Source',
+    description: 'Native Vault note search, links, backlinks, tags, properties, and explicit-auth writes',
+    requires: ['core-chat'],
+  });
+  registry.register({
+    id: 'hybrid-rag',
+    name: 'Hybrid RAG & Source Grounding',
+    description: 'All 9 DeepTutor RAG pipelines, 7 document parsers, and digest-verified source grounding',
+    requires: ['obsidian-knowledge'],
+    tools: ['claudian_read_source'],
   });
   registry.validateDependencyGraph();
   return registry;
@@ -212,6 +239,8 @@ export async function createTutorRuntimeComposition(options: {
   readonly providerHost: ProviderHost;
   readonly subagentPort?: SubagentExecutionPort;
   readonly getFallbackProviders?: () => readonly FallbackProviderCandidate[];
+  readonly vaultPort?: ObsidianVaultPort;
+  readonly vaultConfigDir?: string;
 }): Promise<TutorRuntimeComposition> {
   const stateStore = new TutorRuntimeStateStore(options.storage.getAdapter());
   const persisted = await stateStore.load();
@@ -222,9 +251,32 @@ export async function createTutorRuntimeComposition(options: {
     memoryTraces,
     learnerMemory,
   );
+  const vaultSource = options.vaultPort
+    ? new ObsidianVaultSource(options.vaultPort, {
+      configDir: options.vaultConfigDir,
+      allowWrites: false,
+    })
+    : undefined;
+  const documentParser = new DocumentParserService(options.storage.getAdapter());
+  const knowledgeBases = new KnowledgeBaseManager(options.storage.getAdapter(), documentParser);
+  await knowledgeBases.load();
+  const ragService = new HybridRetrievalService(knowledgeBases);
+  const sourceGrounding = new SourceGroundingService(vaultSource, knowledgeBases);
 
   const moduleRegistry = createDefaultModuleRegistry();
   const capabilityRegistry = createDefaultCapabilityRegistry();
+  capabilityRegistry.register({
+    id: 'knowledge-rag',
+    runtimeSnapshot: () => {
+      const kbCount = knowledgeBases.listKnowledgeBases().length;
+      const noteCount = vaultSource ? vaultSource.listNotes().length : 0;
+      if (kbCount === 0 && noteCount === 0) return null;
+      return {
+        name: 'knowledge_context',
+        content: `vault_notes=${noteCount}, knowledge_bases=${kbCount}`,
+      };
+    },
+  });
   const providerHealthTracker = new ProviderHealthTracker();
   const orchestrator = new MultiAgentOrchestrator();
 
@@ -359,12 +411,39 @@ export async function createTutorRuntimeComposition(options: {
     },
   };
 
+  const knowledgeManagement: TutorKnowledgeManagementPort = {
+    getVaultScope: () => vaultSource?.getScope() ?? { allowWrites: false },
+    updateVaultScope: (scope) => {
+      vaultSource?.setScope({ ...scope, configDir: options.vaultConfigDir });
+    },
+    syncVaultIndex: async () => {
+      if (!vaultSource) return { indexed: 0, removed: 0, chunks: 0 };
+      const syncStats = await vaultSource.syncAll();
+      const chunks = await ragService.syncObsidianVault(vaultSource);
+      return { ...syncStats, chunks };
+    },
+    listKnowledgeBases: () => knowledgeBases.listKnowledgeBases(),
+    createKnowledgeBase: (kbOpts) => knowledgeBases.createKnowledgeBase(kbOpts),
+    listParserEngines: () => documentParser.listEngines(),
+    searchRag: async (ragOpts) => {
+      const res = await ragService.query({
+        query: ragOpts.query,
+        pipeline: ragOpts.pipeline,
+        enableQueryRewrite: ragOpts.enableQueryRewrite,
+        enableRerank: ragOpts.enableRerank,
+      });
+      const evidence = res.hits.map(hit => sourceGrounding.registerHit(hit));
+      return { evidence, warning: res.warning };
+    },
+    verifyEvidence: (evidenceId) => sourceGrounding.verifyEvidence(evidenceId),
+  };
+
   const services: TutorRuntimeServices = {
     moduleRegistry,
     capabilityRegistry,
     providerHealthTracker,
     orchestrator,
-    defaultCapabilityIds: ['tutor-runtime'],
+    defaultCapabilityIds: ['tutor-runtime', 'knowledge-rag'],
     contextCompaction: DEFAULT_CONTEXT_COMPACTION,
     getFallbackProviders: () => options.getFallbackProviders?.() ?? [],
     contextPersistence: {
@@ -377,6 +456,7 @@ export async function createTutorRuntimeComposition(options: {
     partnerApprovals,
     agentsManagement,
     memoryManagement,
+    knowledgeManagement,
     consultSubagent: (conversationId, args, signal, turnId) =>
       subagentDelegation.consult({
         parentConversationId: conversationId,
@@ -454,6 +534,37 @@ export async function createTutorRuntimeComposition(options: {
           refs: resolved.entry.refs,
         };
       }
+      if (id.startsWith('src:')) {
+        const ref = sourceGrounding.getEvidence(id);
+        if (!ref) {
+          return { found: false, sourceId: id, errorMessage: `Evidence "${id}" not found.` };
+        }
+        const verification = await sourceGrounding.verifyEvidence(ref);
+        return {
+          found: verification.status !== 'deleted',
+          sourceId: id,
+          kind: ref.kbId === 'obsidian-vault' ? 'vault' : 'kb',
+          title: `${ref.obsidianLinkText} [${verification.status}]`,
+          content: ref.excerpt,
+          refs: [ref.obsidianLinkText],
+          ...(verification.status === 'deleted' ? { errorMessage: verification.reason } : {}),
+        };
+      }
+      if (id.startsWith('vault:') && vaultSource) {
+        const notePath = id.slice('vault:'.length).trim();
+        const note = await vaultSource.readNote(notePath);
+        if (!note) {
+          return { found: false, sourceId: id, errorMessage: `Vault note "${notePath}" not found or out of scope.` };
+        }
+        return {
+          found: true,
+          sourceId: id,
+          kind: 'vault',
+          title: note.path,
+          content: note.body,
+          refs: note.tags,
+        };
+      }
       return { found: false, sourceId: id, errorMessage: `Unsupported or unknown source "${id}".` };
     },
     recordChatTurnTrace: async (conversationId, promptSummary) => {
@@ -471,6 +582,11 @@ export async function createTutorRuntimeComposition(options: {
     memoryTraces,
     learnerMemory,
     memoryConsolidator,
+    vaultSource,
+    documentParser,
+    knowledgeBases,
+    ragService,
+    sourceGrounding,
     moduleRegistry,
     capabilityRegistry,
     providerHealthTracker,

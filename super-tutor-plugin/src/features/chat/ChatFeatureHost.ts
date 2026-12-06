@@ -1,5 +1,16 @@
 import type { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrator';
 import type { CapabilityRegistry } from '@/core/capabilities/CapabilityRegistry';
+import type { RagPipelineId } from '@/core/knowledge/Bm25RrfRetriever';
+import type {
+  EvidenceRef,
+  EvidenceVerificationResult,
+} from '@/core/knowledge/EvidenceRef';
+import type {
+  KnowledgeBaseRecord,
+  KnowledgeBaseType,
+  ParserEngineStatus,
+} from '@/core/knowledge/KnowledgeBaseTypes';
+import type { KnowledgeScopePolicy } from '@/core/knowledge/ScopePolicy';
 import type {
   ConsolidationMode,
   ConsolidationRunRecord,
@@ -217,6 +228,29 @@ export interface TutorMemoryManagementPort {
   deleteTarget(target: { readonly layer: 'L2' | 'L3'; readonly slotOrSurface: string } | 'all'): Promise<void>;
 }
 
+export interface TutorKnowledgeManagementPort {
+  getVaultScope(): KnowledgeScopePolicy;
+  updateVaultScope(scope: KnowledgeScopePolicy): void;
+  syncVaultIndex(): Promise<{ readonly indexed: number; readonly removed: number; readonly chunks: number }>;
+  listKnowledgeBases(): readonly KnowledgeBaseRecord[];
+  createKnowledgeBase(options: {
+    readonly id: string;
+    readonly name: string;
+    readonly type: KnowledgeBaseType;
+  }): Promise<KnowledgeBaseRecord>;
+  listParserEngines(): readonly ParserEngineStatus[];
+  searchRag(options: {
+    readonly query: string;
+    readonly pipeline?: RagPipelineId;
+    readonly enableQueryRewrite?: boolean;
+    readonly enableRerank?: boolean;
+  }): Promise<{
+    readonly evidence: readonly EvidenceRef[];
+    readonly warning?: string;
+  }>;
+  verifyEvidence(evidenceId: string): Promise<EvidenceVerificationResult>;
+}
+
 export interface TutorRuntimeServices {
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
@@ -230,6 +264,7 @@ export interface TutorRuntimeServices {
   readonly partnerApprovals: PartnerGroupApprovalPort;
   readonly agentsManagement?: TutorAgentsManagementPort;
   readonly memoryManagement?: TutorMemoryManagementPort;
+  readonly knowledgeManagement?: TutorKnowledgeManagementPort;
   consultSubagent(
     conversationId: string,
     args: SessionToolConsultSubagentArgs,

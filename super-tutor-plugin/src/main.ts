@@ -55,6 +55,7 @@ import { VaultContentEvents } from './features/chat/workspace/VaultContentEvents
 import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
+import { TutorKnowledgeModal } from './features/knowledge/TutorKnowledgeModal';
 import { TutorMemoryModal } from './features/memory/TutorMemoryModal';
 import { PartnerGroupApprovalModal } from './features/partner-groups/PartnerGroupApprovalModal';
 import { TutorAgentsModal } from './features/partner-groups/TutorAgentsModal';
@@ -211,6 +212,16 @@ export default class ClaudianPlugin extends Plugin {
         callback: () => {
           if (this.tutorRuntime.services.memoryManagement) {
             new TutorMemoryModal(this.app, this.tutorRuntime.services.memoryManagement).open();
+          }
+        },
+      });
+
+      this.addCommand({
+        id: 'manage-knowledge-and-rag',
+        name: 'Manage knowledge bases, retrieval, and sources',
+        callback: () => {
+          if (this.tutorRuntime.services.knowledgeManagement) {
+            new TutorKnowledgeModal(this.app, this.tutorRuntime.services.knowledgeManagement).open();
           }
         },
       });
@@ -389,7 +400,34 @@ export default class ClaudianPlugin extends Plugin {
       storage: domains.storage,
       providerHost: this.providerHost,
       getFallbackProviders: () => settings.getCommittedSettings().tutorFallbackProviders ?? [],
+      vaultConfigDir: this.app.vault.configDir,
+      vaultPort: {
+        listMarkdownFiles: () => this.app.vault.getMarkdownFiles().map(f => ({
+          path: f.path,
+          basename: f.basename,
+          mtime: f.stat.mtime,
+          size: f.stat.size,
+        })),
+        readFile: (path) => this.app.vault.adapter.read(path),
+        exists: (path) => this.app.vault.adapter.exists(path),
+        createFile: async (path, content) => { await this.app.vault.create(path, content); },
+        modifyFile: async (path, content) => { await this.app.vault.adapter.write(path, content); },
+      },
     });
+    if (this.tutorRuntime.vaultSource) {
+      const vaultSrc = this.tutorRuntime.vaultSource;
+      this.registerEvent(this.app.vault.on('modify', (file) => {
+        if (file.path.endsWith('.md')) void vaultSrc.indexNote(file.path);
+      }));
+      this.registerEvent(this.app.vault.on('delete', (file) => {
+        if (file.path.endsWith('.md')) vaultSrc.onFileDeleted(file.path);
+      }));
+      this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
+        if (file.path.endsWith('.md') || oldPath.endsWith('.md')) {
+          void vaultSrc.onFileRenamed(oldPath, file.path);
+        }
+      }));
+    }
     this.chatHost = new ClaudianChatFeatureHost({
       ...featureDomains,
       sessionRuntimes: this.sessionRuntimes,

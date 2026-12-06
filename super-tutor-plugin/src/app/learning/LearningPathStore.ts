@@ -45,11 +45,11 @@ export class LearningPathStore {
   }
 
   async load(): Promise<void> {
+    this.topics.clear();
     const path = `${this.root}/paths.json`;
     if (!(await this.adapter.exists(path))) return;
     try {
       const parsed = JSON.parse(await this.adapter.read(path)) as { topics?: LearningTopic[] };
-      this.topics.clear();
       for (const topic of parsed.topics ?? []) {
         this.topics.set(topic.id, topic);
       }

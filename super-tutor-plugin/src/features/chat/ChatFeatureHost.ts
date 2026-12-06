@@ -34,6 +34,7 @@ import type {
 import type { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 import type {
   BackupSnapshotManifest,
+  CalendarEvent,
   CalendarViewMode,
   ChannelBridgeConfig,
   ChannelStatusRecord,
@@ -41,7 +42,10 @@ import type {
   LearnerProfileRecord,
   LearningAnalyticsSnapshot,
   MessagingChannelId,
+  PartnerMessageRecord,
+  PartnerProfileRecord,
   ProjectedCalendarItem,
+  RestorePreviewReport,
   SidecarHealthCheckResult,
   TaskBoardItem,
   TaskStatus,
@@ -429,18 +433,47 @@ export interface TutorModuleStatusItem {
 
 export interface TutorPlatformManagementPort {
   getProjectedCalendar(anchorIso: string, view: CalendarViewMode): readonly ProjectedCalendarItem[];
+  createCalendarEvent(input: {
+    readonly title: string;
+    readonly startIso: string;
+    readonly endIso: string;
+    readonly allDay?: boolean;
+  }): Promise<CalendarEvent>;
+  deleteCalendarEvent(eventId: string): Promise<boolean>;
   exportCalendarIcs(): string;
+  importCalendarIcs(icsText: string): Promise<number>;
   listTasks(): readonly TaskBoardItem[];
   createTask(title: string): Promise<TaskBoardItem>;
   transitionTaskStatus(taskId: string, toStatus: TaskStatus): Promise<TaskBoardItem>;
+  generateAiTasksForObjective(input: {
+    readonly topicId: string;
+    readonly objectiveTitle: string;
+    readonly dueDateIso?: string;
+  }): Promise<readonly TaskBoardItem[]>;
   getAnalyticsSnapshot(): LearningAnalyticsSnapshot;
   getActiveProfile(): LearnerProfileRecord;
+  listLearnerProfiles(): readonly LearnerProfileRecord[];
+  createLearnerProfile(id: string, displayName: string): Promise<LearnerProfileRecord>;
+  switchLearnerProfile(profileId: string): Promise<LearnerProfileRecord>;
+  listPartners(): readonly PartnerProfileRecord[];
+  upsertPartner(input: {
+    readonly id: string;
+    readonly name: string;
+    readonly persona: string;
+    readonly subagentId: string;
+  }): Promise<PartnerProfileRecord>;
+  sendPartnerMessage(partnerId: string, userText: string): Promise<PartnerMessageRecord>;
   listChannels(): readonly ChannelStatusRecord[];
   configureChannel(config: ChannelBridgeConfig): Promise<ChannelStatusRecord>;
   probeChannelHealth(channelId: MessagingChannelId): Promise<ChannelStatusRecord>;
   listModules(): readonly TutorModuleStatusItem[];
   setModuleEnabled(moduleId: string, enabled: boolean): Promise<readonly TutorModuleStatusItem[]>;
   createBackupSnapshot(): Promise<BackupSnapshotManifest>;
+  previewRestore(manifest: BackupSnapshotManifest): Promise<RestorePreviewReport>;
+  applyRestore(
+    manifest: BackupSnapshotManifest,
+    auth: { readonly authorized: boolean },
+  ): Promise<{ readonly restoredCount: number }>;
   runDoctor(): DoctorReport;
 }
 

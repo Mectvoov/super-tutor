@@ -120,6 +120,9 @@ export class LearningEngineCoordinator {
   }
 
   async load(): Promise<void> {
+    this.topicRuntime.clear();
+    this.flashcards.clear();
+    this.flashcardHistory.length = 0;
     await this.pathStore.load();
     await this.ledger.load();
     await this.practiceBank.load();
@@ -130,7 +133,6 @@ export class LearningEngineCoordinator {
         const parsed = JSON.parse(await this.adapter.read(progressPath)) as {
           topics?: PersistedTopicRuntime[];
         };
-        this.topicRuntime.clear();
         for (const rt of parsed.topics ?? []) {
           this.topicRuntime.set(rt.topicId, rt);
         }
@@ -146,8 +148,6 @@ export class LearningEngineCoordinator {
           cards?: NoteFlashcardItem[];
           history?: NoteFlashcardHistoryEntry[];
         };
-        this.flashcards.clear();
-        this.flashcardHistory.length = 0;
         for (const c of parsed.cards ?? []) this.flashcards.set(c.cardId, c);
         for (const h of parsed.history ?? []) this.flashcardHistory.push(h);
       } catch {

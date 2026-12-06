@@ -61,13 +61,13 @@ export class KnowledgeBaseManager {
   }
 
   async load(): Promise<void> {
+    this.kbs.clear();
     const registryPath = `${this.root}/kb-registry.json`;
     if (!(await this.adapter.exists(registryPath))) return;
     try {
       const parsed = JSON.parse(await this.adapter.read(registryPath)) as {
         kbs?: KnowledgeBaseRecord[];
       };
-      this.kbs.clear();
       for (const kb of parsed.kbs ?? []) {
         this.kbs.set(kb.id, kb);
       }

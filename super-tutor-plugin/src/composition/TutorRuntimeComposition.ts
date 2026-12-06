@@ -20,7 +20,7 @@ import { LearningEngineCoordinator } from '@/app/learning/LearningEngineCoordina
 import { LearningPathStore } from '@/app/learning/LearningPathStore';
 import { LearnerMemoryStore } from '@/app/memory/LearnerMemoryStore';
 import { MemoryConsolidator } from '@/app/memory/MemoryConsolidator';
-import { MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
+import { type MemoryFileAdapter, MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
 import { PlatformOperationsService } from '@/app/platform/PlatformOperationsService';
 import { CalendarAndTaskService } from '@/app/productivity/CalendarAndTaskService';
 import { LearningAnalyticsService } from '@/app/productivity/LearningAnalyticsService';
@@ -279,6 +279,59 @@ function createDefaultCapabilityRegistry(): CapabilityRegistry {
   return registry;
 }
 
+const GLOBAL_PLATFORM_FILES = new Set([
+  '.super-tutor/platform/collaboration.json',
+  '.super-tutor/platform/modules.json',
+  '.super-tutor/platform/cli-apps.json',
+]);
+
+/**
+ * Wraps the Vault adapter so non-default learner profiles read and write strictly
+ * inside `.super-tutor/profiles/<profileId>/...`, providing real storage isolation
+ * across Memory, Knowledge, Learning, Surfaces, Calendar, Tasks, and Runtime state (G-12).
+ */
+function createProfileScopedAdapter(
+  base: MemoryFileAdapter,
+  getActiveProfileId: () => string,
+): MemoryFileAdapter {
+  const scopePath = (rawPath: string): string => {
+    const profileId = getActiveProfileId();
+    if (!profileId || profileId === 'default') return rawPath;
+    const norm = rawPath.replace(/\\/g, '/');
+    if (!norm.startsWith('.super-tutor/')) return rawPath;
+    if (norm.startsWith('.super-tutor/profiles/')) return norm;
+    if (GLOBAL_PLATFORM_FILES.has(norm)) return norm;
+    const rest = norm.slice('.super-tutor/'.length);
+    return `.super-tutor/profiles/${profileId}/${rest}`;
+  };
+
+  const unscopePath = (fullPath: string): string => {
+    const profileId = getActiveProfileId();
+    if (!profileId || profileId === 'default') return fullPath;
+    const prefix = `.super-tutor/profiles/${profileId}/`;
+    return fullPath.startsWith(prefix) ? `.super-tutor/${fullPath.slice(prefix.length)}` : fullPath;
+  };
+
+  return {
+    exists: (p: string) => base.exists(scopePath(p)),
+    read: (p: string) => base.read(scopePath(p)),
+    write: (p: string, data: string) => base.write(scopePath(p), data),
+    ...(base.mkdir ? { mkdir: (p: string) => base.mkdir!(scopePath(p)) } : {}),
+    ...(base.remove ? { remove: (p: string) => base.remove!(scopePath(p)) } : {}),
+    ...(base.list
+      ? {
+        list: async (p: string) => {
+          const res = await base.list!(scopePath(p));
+          return {
+            files: res.files.map(unscopePath),
+            folders: res.folders.map(unscopePath),
+          };
+        },
+      }
+      : {}),
+  };
+}
+
 export async function createTutorRuntimeComposition(options: {
   readonly storage: Pick<SharedAppStorage, 'getAdapter'>;
   readonly providerHost: ProviderHost;
@@ -288,25 +341,39 @@ export async function createTutorRuntimeComposition(options: {
   readonly vaultConfigDir?: string;
   readonly tutorModelExecutor?: TutorModelExecutor;
 }): Promise<TutorRuntimeComposition> {
-  const stateStore = new TutorRuntimeStateStore(options.storage.getAdapter());
+  const baseAdapter = options.storage.getAdapter();
+  let activeProfileId = 'default';
+  if (await baseAdapter.exists('.super-tutor/platform/collaboration.json')) {
+    try {
+      const col = JSON.parse(await baseAdapter.read('.super-tutor/platform/collaboration.json')) as {
+        activeProfileId?: string;
+      };
+      if (col.activeProfileId?.trim()) activeProfileId = col.activeProfileId.trim();
+    } catch {
+      // Keep default profile
+    }
+  }
+  const scopedAdapter = createProfileScopedAdapter(baseAdapter, () => activeProfileId);
+
+  const stateStore = new TutorRuntimeStateStore(scopedAdapter);
   const persisted = await stateStore.load();
-  const memoryTraces = new MemoryTraceStore(options.storage.getAdapter());
-  const learnerMemory = new LearnerMemoryStore(options.storage.getAdapter(), memoryTraces);
+  const memoryTraces = new MemoryTraceStore(scopedAdapter);
+  const learnerMemory = new LearnerMemoryStore(scopedAdapter, memoryTraces);
   const vaultSource = options.vaultPort
     ? new ObsidianVaultSource(options.vaultPort, {
       configDir: options.vaultConfigDir,
       allowWrites: false,
     })
     : undefined;
-  const documentParser = new DocumentParserService(options.storage.getAdapter());
-  const knowledgeBases = new KnowledgeBaseManager(options.storage.getAdapter(), documentParser);
+  const documentParser = new DocumentParserService(scopedAdapter);
+  const knowledgeBases = new KnowledgeBaseManager(scopedAdapter, documentParser);
   await knowledgeBases.load();
   const ragService = new HybridRetrievalService(knowledgeBases);
   const sourceGrounding = new SourceGroundingService(vaultSource, knowledgeBases);
 
-  const learningPathStore = new LearningPathStore(options.storage.getAdapter());
-  const assessmentLedger = new AssessmentLedger(options.storage.getAdapter());
-  const practiceBank = new PracticeBankService(options.storage.getAdapter());
+  const learningPathStore = new LearningPathStore(scopedAdapter);
+  const assessmentLedger = new AssessmentLedger(scopedAdapter);
+  const practiceBank = new PracticeBankService(scopedAdapter);
   const tutorModelExecutor: TutorModelExecutor = options.tutorModelExecutor ?? (async ({
     systemPrompt,
     userPrompt,
@@ -351,14 +418,14 @@ export async function createTutorRuntimeComposition(options: {
     return text.trim();
   });
   const memoryConsolidator = new MemoryConsolidator(
-    options.storage.getAdapter(),
+    scopedAdapter,
     memoryTraces,
     learnerMemory,
     undefined,
     tutorModelExecutor,
   );
   const learningEngine = new LearningEngineCoordinator(
-    options.storage.getAdapter(),
+    scopedAdapter,
     learningPathStore,
     assessmentLedger,
     practiceBank,
@@ -371,7 +438,7 @@ export async function createTutorRuntimeComposition(options: {
   await learningEngine.load();
 
   const readingAndBooks = new ReadingAndBooksService(
-    options.storage.getAdapter(),
+    scopedAdapter,
     tutorModelExecutor,
     assessmentLedger,
     memoryTraces,
@@ -379,7 +446,7 @@ export async function createTutorRuntimeComposition(options: {
   await readingAndBooks.load();
 
   const notebooksAndFlashcards = new NotebookAndFlashcardsService(
-    options.storage.getAdapter(),
+    scopedAdapter,
     tutorModelExecutor,
     learningEngine,
     vaultSource,
@@ -388,7 +455,7 @@ export async function createTutorRuntimeComposition(options: {
   await notebooksAndFlashcards.load();
 
   const questionsAndSolve = new QuestionAndSolveService(
-    options.storage.getAdapter(),
+    scopedAdapter,
     tutorModelExecutor,
     ragService,
     practiceBank,
@@ -397,7 +464,7 @@ export async function createTutorRuntimeComposition(options: {
 
   const orchestrator = new MultiAgentOrchestrator();
   const journalAndResearch = new JournalAndResearchService(
-    options.storage.getAdapter(),
+    scopedAdapter,
     tutorModelExecutor,
     orchestrator,
     ragService,
@@ -406,12 +473,12 @@ export async function createTutorRuntimeComposition(options: {
   await journalAndResearch.load();
 
   const visualizerAndMedia = new VisualizerAndMediaService(
-    options.storage.getAdapter(),
+    scopedAdapter,
     tutorModelExecutor,
   );
 
   const calendarAndTasks = new CalendarAndTaskService(
-    options.storage.getAdapter(),
+    scopedAdapter,
     learningEngine,
     tutorModelExecutor,
   );
@@ -733,31 +800,82 @@ export async function createTutorRuntimeComposition(options: {
     testMediaSidecarHealth: (endpointUrl) => visualizerAndMedia.testSidecarHealth(endpointUrl),
   };
 
+  const reloadProfileScopedStores = async (): Promise<void> => {
+    await stateStore.load();
+    await knowledgeBases.load();
+    await learningEngine.load();
+    await readingAndBooks.load();
+    await notebooksAndFlashcards.load();
+    await questionsAndSolve.load();
+    await journalAndResearch.load();
+    await calendarAndTasks.load();
+  };
+
   const platformManagement: TutorPlatformManagementPort = {
     getProjectedCalendar: (anchorIso, view) => calendarAndTasks.getProjectedCalendar(anchorIso, view),
+    createCalendarEvent: (input) => {
+      if (!moduleRegistry.isModuleReady('productivity-platform')) {
+        return Promise.reject(new Error('Module "productivity-platform" is currently disabled.'));
+      }
+      return calendarAndTasks.upsertEvent({
+        title: input.title,
+        startIso: input.startIso,
+        endIso: input.endIso,
+        allDay: input.allDay ?? false,
+        recurrence: 'none',
+      });
+    },
+    deleteCalendarEvent: (eventId) => calendarAndTasks.deleteEvent(eventId),
     exportCalendarIcs: () => calendarAndTasks.exportToIcs(),
+    importCalendarIcs: (icsText) => calendarAndTasks.importFromIcs(icsText),
     listTasks: () => calendarAndTasks.listTasks(),
-    createTask: (title) => calendarAndTasks.createTask({ title }),
+    createTask: (title) => {
+      if (!moduleRegistry.isModuleReady('productivity-platform')) {
+        return Promise.reject(new Error('Module "productivity-platform" is currently disabled.'));
+      }
+      return calendarAndTasks.createTask({ title });
+    },
     transitionTaskStatus: (taskId, toStatus) => calendarAndTasks.transitionTaskStatus(taskId, toStatus),
+    generateAiTasksForObjective: (input) => {
+      if (!moduleRegistry.isModuleReady('productivity-platform')) {
+        return Promise.reject(new Error('Module "productivity-platform" is currently disabled.'));
+      }
+      return calendarAndTasks.generateAiTasksForObjective(
+        input.topicId,
+        input.objectiveTitle,
+        input.dueDateIso ?? new Date(Date.now() + 86_400_000).toISOString(),
+      );
+    },
     getAnalyticsSnapshot: () => learningAnalytics.computeSnapshot(),
     getActiveProfile: () => partnersAndProfiles.getActiveProfile(),
+    listLearnerProfiles: () => partnersAndProfiles.listLearnerProfiles(),
+    createLearnerProfile: (id, displayName) => partnersAndProfiles.createLearnerProfile(id, displayName),
+    switchLearnerProfile: async (profileId) => {
+      const switched = await partnersAndProfiles.switchLearnerProfile(profileId);
+      activeProfileId = switched.id;
+      await reloadProfileScopedStores();
+      return switched;
+    },
+    listPartners: () => partnersAndProfiles.listPartners(),
+    upsertPartner: (input) => partnersAndProfiles.upsertPartner(input),
+    sendPartnerMessage: (partnerId, userText) => {
+      if (!moduleRegistry.isModuleReady('productivity-platform')) {
+        return Promise.reject(new Error('Module "productivity-platform" is currently disabled.'));
+      }
+      return partnersAndProfiles.sendPartnerMessage(partnerId, userText);
+    },
     listChannels: () => partnersAndProfiles.listChannels(),
     configureChannel: (config) => partnersAndProfiles.configureChannel(config),
     probeChannelHealth: (channelId) => partnersAndProfiles.probeChannelHealth(channelId),
     listModules: () => platformOperations.listModules(),
     setModuleEnabled: (moduleId, enabled) => platformOperations.setModuleEnabled(moduleId, enabled),
-    createBackupSnapshot: () => platformOperations.createBackupSnapshot([
-      '.super-tutor/runtime-state.json',
-      '.super-tutor/learning/paths.json',
-      '.super-tutor/learning/progress.json',
-      '.super-tutor/learning/ledger.json',
-      '.super-tutor/learning/practice-sm2.json',
-      '.super-tutor/learning/flashcards.json',
-      '.super-tutor/platform/calendar.json',
-      '.super-tutor/platform/tasks.json',
-      '.super-tutor/platform/collaboration.json',
-      '.super-tutor/platform/modules.json',
-    ]),
+    createBackupSnapshot: () => platformOperations.createBackupSnapshot(),
+    previewRestore: (manifest) => platformOperations.previewRestore(manifest),
+    applyRestore: async (manifest, auth) => {
+      const res = await platformOperations.applyRestore(manifest, auth);
+      await reloadProfileScopedStores();
+      return res;
+    },
     runDoctor: () => platformOperations.runDoctor({
       vaultWriteEnabled: Boolean(vaultSource?.getScope().allowWrites),
       configuredSidecarCount: partnersAndProfiles.listChannels().filter(c => c.connected).length,
@@ -786,15 +904,23 @@ export async function createTutorRuntimeComposition(options: {
     learningManagement,
     surfacesManagement,
     platformManagement,
-    consultSubagent: (conversationId, args, signal, turnId) =>
-      subagentDelegation.consult({
+    consultSubagent: (conversationId, args, signal, turnId) => {
+      if (!moduleRegistry.isModuleReady('subagent-delegation')) {
+        return Promise.resolve({
+          status: 'unavailable' as const,
+          subagentId: args.subagentId,
+          errorMessage: 'Module "subagent-delegation" is currently disabled.',
+        });
+      }
+      return subagentDelegation.consult({
         parentConversationId: conversationId,
         turnId: turnId ?? 'active-turn',
         subagentId: args.subagentId,
         prompt: args.prompt,
         contextSummary: args.contextSummary,
         signal,
-      }),
+      });
+    },
     readMemory: async (args) => {
       if (!moduleRegistry.isModuleReady('memory-l1-l3')) {
         return { content: '' };

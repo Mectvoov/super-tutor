@@ -146,19 +146,55 @@ export class PlatformOperationsService {
 
   // ── 6.8 Backup Snapshots, Restore Preview & Integrity Verification ─────────
 
-  async createBackupSnapshot(storagePaths: readonly string[]): Promise<BackupSnapshotManifest> {
+  /**
+   * Recursively discovers all Super Tutor plugin storage files under `.super-tutor/`.
+   * Never enumerates personal Obsidian Vault notes outside `.super-tutor/`.
+   */
+  async collectAllPluginStoragePaths(root = '.super-tutor'): Promise<string[]> {
+    const cleanRoot = root.replace(/\\/g, '/').replace(/\/+$/, '');
+    if (cleanRoot !== '.super-tutor' && !cleanRoot.startsWith('.super-tutor/')) {
+      throw new Error(`Refused enumerating paths outside .super-tutor/: "${cleanRoot}".`);
+    }
+    if (!this.adapter.list) return [];
+    const results: string[] = [];
+    const walk = async (dir: string): Promise<void> => {
+      if (!(await this.adapter.exists(dir))) return;
+      const listed = await this.adapter.list!(dir);
+      for (const f of listed.files) {
+        const norm = f.replace(/\\/g, '/');
+        if (norm.startsWith('.super-tutor/') && !norm.includes('..')) {
+          results.push(norm);
+        }
+      }
+      for (const sub of listed.folders) {
+        const norm = sub.replace(/\\/g, '/');
+        if (norm.startsWith('.super-tutor/') && !norm.includes('..')) {
+          await walk(norm);
+        }
+      }
+    };
+    await walk(cleanRoot);
+    return results.sort();
+  }
+
+  async createBackupSnapshot(storagePaths?: readonly string[]): Promise<BackupSnapshotManifest> {
+    const candidatePaths = storagePaths && storagePaths.length > 0
+      ? storagePaths
+      : await this.collectAllPluginStoragePaths('.super-tutor');
     const files: Record<string, string> = {};
     let totalBytes = 0;
 
-    for (const rawPath of storagePaths) {
+    for (const rawPath of candidatePaths) {
       const p = rawPath.replace(/\\/g, '/').trim();
-      if (!p.startsWith('.super-tutor/')) {
+      if (!p.startsWith('.super-tutor/') || p.includes('..')) {
         throw new Error(`Backup refused path outside .super-tutor/ plugin storage: "${p}".`);
       }
       if (!(await this.adapter.exists(p))) continue;
-      const content = await this.adapter.read(p);
-      files[p] = content;
-      totalBytes += new TextEncoder().encode(content).length;
+      const rawContent = await this.adapter.read(p);
+      // Exclude credentials/secrets from all backup snapshots (closes G-13)
+      const sanitizedContent = redactCredentials(rawContent);
+      files[p] = sanitizedContent;
+      totalBytes += new TextEncoder().encode(sanitizedContent).length;
     }
 
     const sortedKeys = Object.keys(files).sort();

@@ -45,6 +45,9 @@ export class CalendarAndTaskService {
   }
 
   async load(): Promise<void> {
+    this.events.clear();
+    this.plans.clear();
+    this.tasks.clear();
     const calPath = `${this.root}/calendar.json`;
     if (await this.adapter.exists(calPath)) {
       try {
@@ -52,8 +55,6 @@ export class CalendarAndTaskService {
           events?: CalendarEvent[];
           plans?: LearningPlanRecord[];
         };
-        this.events.clear();
-        this.plans.clear();
         for (const e of parsed.events ?? []) this.events.set(e.id, e);
         for (const p of parsed.plans ?? []) this.plans.set(p.id, p);
       } catch {
@@ -64,7 +65,6 @@ export class CalendarAndTaskService {
     if (await this.adapter.exists(taskPath)) {
       try {
         const parsed = JSON.parse(await this.adapter.read(taskPath)) as { tasks?: TaskBoardItem[] };
-        this.tasks.clear();
         for (const t of parsed.tasks ?? []) this.tasks.set(t.id, t);
       } catch {
         // Keep clean state

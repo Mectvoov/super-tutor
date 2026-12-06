@@ -53,6 +53,18 @@ import type {
   SessionToolWriteMemoryResult,
 } from '@/core/session-tools/sessionToolSpecs';
 import type {
+  DeepQuestionType,
+  DeepResearchRun,
+  DeepSolveSession,
+  GeneratedDeepQuestion,
+  InteractiveBookRecord,
+  LearningJournalEntry,
+  ReadingAnalyticsSummary,
+  ReadingSessionRecord,
+  VisualizationArtifact,
+  VisualizerId,
+} from '@/core/surfaces/SurfaceModels';
+import type {
   Conversation,
   ConversationMeta,
   ConversationMetadataSnapshot,
@@ -298,6 +310,24 @@ export interface TutorLearningManagementPort {
   exportFlashcardsAnkiTsv(): string;
 }
 
+export interface TutorSurfacesManagementPort {
+  listReadingSessions(): readonly ReadingSessionRecord[];
+  getReadingAnalytics(): ReadingAnalyticsSummary;
+  listBooks(): readonly InteractiveBookRecord[];
+  generateBook(input: { readonly id: string; readonly title: string; readonly goal: string }): Promise<InteractiveBookRecord>;
+  exportBookMarkdown(bookId: string): string;
+  generateQuestions(input: {
+    readonly topic: string;
+    readonly questionTypes?: readonly DeepQuestionType[];
+    readonly count?: number;
+  }): Promise<readonly GeneratedDeepQuestion[]>;
+  startSolve(problem: string): Promise<DeepSolveSession>;
+  recordJournalEntry(title: string, reflection: string): Promise<LearningJournalEntry>;
+  listJournalEntries(): readonly LearningJournalEntry[];
+  runDeepResearch(topic: string): Promise<DeepResearchRun>;
+  createVisualization(visualizerId: VisualizerId, title: string, payload: string): Promise<VisualizationArtifact>;
+}
+
 export interface TutorRuntimeServices {
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
@@ -313,6 +343,7 @@ export interface TutorRuntimeServices {
   readonly memoryManagement?: TutorMemoryManagementPort;
   readonly knowledgeManagement?: TutorKnowledgeManagementPort;
   readonly learningManagement?: TutorLearningManagementPort;
+  readonly surfacesManagement?: TutorSurfacesManagementPort;
   consultSubagent(
     conversationId: string,
     args: SessionToolConsultSubagentArgs,

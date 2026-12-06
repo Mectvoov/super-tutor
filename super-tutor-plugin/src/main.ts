@@ -61,6 +61,7 @@ import { TutorMemoryModal } from './features/memory/TutorMemoryModal';
 import { PartnerGroupApprovalModal } from './features/partner-groups/PartnerGroupApprovalModal';
 import { TutorAgentsModal } from './features/partner-groups/TutorAgentsModal';
 import { ClaudianSettingTab } from './features/settings/ClaudianSettings';
+import { TutorSurfacesModal } from './features/surfaces/TutorSurfacesModal';
 import { getBuiltInProviderDefaultConfigs } from './providers/defaultProviderConfigs';
 import { SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG } from './shared/icons';
 
@@ -233,6 +234,16 @@ export default class ClaudianPlugin extends Plugin {
         callback: () => {
           if (this.tutorRuntime.services.learningManagement) {
             new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement).open();
+          }
+        },
+      });
+
+      this.addCommand({
+        id: 'learning-surfaces',
+        name: 'Open learning surfaces hub',
+        callback: () => {
+          if (this.tutorRuntime.services.surfacesManagement) {
+            new TutorSurfacesModal(this.app, this.tutorRuntime.services.surfacesManagement).open();
           }
         },
       });

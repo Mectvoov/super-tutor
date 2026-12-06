@@ -22,6 +22,11 @@ import { MemoryConsolidator } from '@/app/memory/MemoryConsolidator';
 import { MemoryTraceStore } from '@/app/memory/MemoryTraceStore';
 import { PracticeBankService } from '@/app/review/PracticeBankService';
 import { TutorRuntimeStateStore } from '@/app/storage/TutorRuntimeStateStore';
+import { JournalAndResearchService } from '@/app/surfaces/JournalAndResearchService';
+import { NotebookAndFlashcardsService } from '@/app/surfaces/NotebookAndFlashcardsService';
+import { QuestionAndSolveService } from '@/app/surfaces/QuestionAndSolveService';
+import { ReadingAndBooksService } from '@/app/surfaces/ReadingAndBooksService';
+import { VisualizerAndMediaService } from '@/app/surfaces/VisualizerAndMediaService';
 import { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrator';
 import type { SharedAppStorage } from '@/core/bootstrap/storage';
 import { CapabilityRegistry } from '@/core/capabilities/CapabilityRegistry';
@@ -45,6 +50,7 @@ import type {
   TutorLearningManagementPort,
   TutorMemoryManagementPort,
   TutorRuntimeServices,
+  TutorSurfacesManagementPort,
 } from '@/features/chat/ChatFeatureHost';
 import type { FallbackProviderCandidate } from '@/features/chat/execution/turnFailover';
 
@@ -59,6 +65,11 @@ export interface TutorRuntimeComposition {
   readonly ragService: HybridRetrievalService;
   readonly sourceGrounding: SourceGroundingService;
   readonly learningEngine: LearningEngineCoordinator;
+  readonly readingAndBooks: ReadingAndBooksService;
+  readonly notebooksAndFlashcards: NotebookAndFlashcardsService;
+  readonly questionsAndSolve: QuestionAndSolveService;
+  readonly journalAndResearch: JournalAndResearchService;
+  readonly visualizerAndMedia: VisualizerAndMediaService;
   readonly moduleRegistry: ModuleRegistry;
   readonly capabilityRegistry: CapabilityRegistry;
   readonly providerHealthTracker: ProviderHealthTracker;
@@ -227,6 +238,12 @@ function createDefaultModuleRegistry(): ModuleRegistry {
     description: 'Curriculum DAG, MasteryEngine, TutorPolicy, Assessment & Adaptive/SM-2/Flashcard SRS',
     requires: ['memory-l1-l3', 'hybrid-rag'],
   });
+  registry.register({
+    id: 'learning-surfaces',
+    name: 'All 14 Learning Surfaces',
+    description: 'Reading, Books (19 blocks), Notebooks/Co-Writer, Flashcards, Deep Questions/Mimic, Solve, Journal, Research, Visualizers & Media',
+    requires: ['learning-engine', 'multi-agent'],
+  });
   registry.validateDependencyGraph();
   return registry;
 }
@@ -336,6 +353,46 @@ export async function createTutorRuntimeComposition(options: {
   );
   await learningEngine.load();
 
+  const readingAndBooks = new ReadingAndBooksService(
+    options.storage.getAdapter(),
+    tutorModelExecutor,
+    assessmentLedger,
+    memoryTraces,
+  );
+  await readingAndBooks.load();
+
+  const notebooksAndFlashcards = new NotebookAndFlashcardsService(
+    options.storage.getAdapter(),
+    tutorModelExecutor,
+    learningEngine,
+    vaultSource,
+    memoryTraces,
+  );
+  await notebooksAndFlashcards.load();
+
+  const questionsAndSolve = new QuestionAndSolveService(
+    options.storage.getAdapter(),
+    tutorModelExecutor,
+    ragService,
+    practiceBank,
+  );
+  await questionsAndSolve.load();
+
+  const orchestrator = new MultiAgentOrchestrator();
+  const journalAndResearch = new JournalAndResearchService(
+    options.storage.getAdapter(),
+    tutorModelExecutor,
+    orchestrator,
+    ragService,
+    memoryTraces,
+  );
+  await journalAndResearch.load();
+
+  const visualizerAndMedia = new VisualizerAndMediaService(
+    options.storage.getAdapter(),
+    tutorModelExecutor,
+  );
+
   const moduleRegistry = createDefaultModuleRegistry();
   const capabilityRegistry = createDefaultCapabilityRegistry();
   capabilityRegistry.register({
@@ -364,7 +421,6 @@ export async function createTutorRuntimeComposition(options: {
     },
   });
   const providerHealthTracker = new ProviderHealthTracker();
-  const orchestrator = new MultiAgentOrchestrator();
 
   const subagentPort = options.subagentPort ?? createProviderSubagentExecutionPort(options.providerHost);
   const subagentDelegation = new SubagentDelegationService(subagentPort, providerHealthTracker, {
@@ -551,6 +607,25 @@ export async function createTutorRuntimeComposition(options: {
     exportFlashcardsAnkiTsv: () => learningEngine.exportFlashcardsAnkiTsv(),
   };
 
+  const surfacesManagement: TutorSurfacesManagementPort = {
+    listReadingSessions: () => readingAndBooks.listReadingSessions(),
+    getReadingAnalytics: () => readingAndBooks.getReadingAnalytics(),
+    listBooks: () => readingAndBooks.listBooks(),
+    generateBook: (input) => readingAndBooks.generateInteractiveBook(input),
+    exportBookMarkdown: (bookId) => readingAndBooks.exportBookToMarkdown(bookId),
+    generateQuestions: (input) => questionsAndSolve.generateQuestions(input),
+    startSolve: (problem) => questionsAndSolve.startSolveSession({ problem }),
+    recordJournalEntry: (title, reflection) => journalAndResearch.recordJournalEntry({
+      title,
+      activitySummary: 'Logged from Super Tutor Learning Surfaces Hub',
+      reflection,
+    }),
+    listJournalEntries: () => journalAndResearch.listJournalEntries(),
+    runDeepResearch: (topic) => journalAndResearch.runDeepResearch({ topic }),
+    createVisualization: (visualizerId, title, payload) =>
+      visualizerAndMedia.createVisualization({ visualizerId, title, payload }),
+  };
+
   const services: TutorRuntimeServices = {
     moduleRegistry,
     capabilityRegistry,
@@ -571,6 +646,7 @@ export async function createTutorRuntimeComposition(options: {
     memoryManagement,
     knowledgeManagement,
     learningManagement,
+    surfacesManagement,
     consultSubagent: (conversationId, args, signal, turnId) =>
       subagentDelegation.consult({
         parentConversationId: conversationId,
@@ -702,6 +778,11 @@ export async function createTutorRuntimeComposition(options: {
     ragService,
     sourceGrounding,
     learningEngine,
+    readingAndBooks,
+    notebooksAndFlashcards,
+    questionsAndSolve,
+    journalAndResearch,
+    visualizerAndMedia,
     moduleRegistry,
     capabilityRegistry,
     providerHealthTracker,

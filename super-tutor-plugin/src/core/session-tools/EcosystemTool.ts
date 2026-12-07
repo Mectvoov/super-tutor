@@ -1,4 +1,4 @@
-export type EcosystemTarget = 'canvas' | 'excalidraw' | 'pdf';
+export type EcosystemTarget = 'canvas' | 'excalidraw' | 'pdf' | 'tasknotes';
 export type EcosystemOperation =
   | { action: 'add'; id: string; x: number; y: number; text?: string; file?: string; shape?: 'rectangle' | 'ellipse' | 'diamond' }
   | { action: 'edit'; id: string; text: string }
@@ -8,13 +8,22 @@ export type EcosystemOperation =
 
 export interface EcosystemRequest {
   target: EcosystemTarget;
-  action: 'status' | 'open' | 'read' | 'create' | 'patch' | 'annotate';
+  action: 'status' | 'open' | 'read' | 'create' | 'patch' | 'annotate' | 'complete' | 'timer';
   path?: string;
   revision?: string;
   page?: number;
   notePath?: string;
   quote?: string;
   annotation?: string;
+  view?: 'all' | 'today' | 'overdue' | 'week';
+  topicId?: string;
+  kpId?: string;
+  title?: string;
+  priority?: string;
+  due?: string;
+  scheduled?: string;
+  statusValue?: string;
+  timerAction?: 'start' | 'stop' | 'pomodoro_start' | 'pomodoro_stop';
   operations: readonly EcosystemOperation[];
 }
 
@@ -28,9 +37,40 @@ export const vaultPath = (value: unknown): value is string => typeof value === '
   && !/[\\:\p{Cc}\p{Cf}]/u.test(value) && value.split('/').every(segment => segment.trim() === segment && !!segment && !segment.startsWith('.'));
 
 export function decodeEcosystemRequest(value: Record<string, unknown>): EcosystemRequest | undefined {
-  const { target, action, path, revision, changes, page, notePath, quote, annotation } = value;
-  if (target !== 'canvas' && target !== 'excalidraw' && target !== 'pdf') return;
-  if (action !== 'status' && action !== 'open' && action !== 'read' && action !== 'create' && action !== 'patch' && action !== 'annotate') return;
+  const {
+    target, action, path, revision, changes, page, notePath, quote, annotation,
+    view, topicId, kpId, title, priority, due, scheduled, statusValue, timerAction,
+  } = value;
+  if (target !== 'canvas' && target !== 'excalidraw' && target !== 'pdf' && target !== 'tasknotes') return;
+  if (action !== 'status' && action !== 'open' && action !== 'read' && action !== 'create' && action !== 'patch' && action !== 'annotate' && action !== 'complete' && action !== 'timer') return;
+  if (target === 'tasknotes') {
+    if (action === 'annotate' || changes != null || revision != null || page != null || notePath != null || quote != null || annotation != null) return;
+    if (action === 'status') return { target, action, operations: [] };
+    if (path !== undefined && (!vaultPath(path) || !path.toLowerCase().endsWith('.md'))) return;
+    if ((action === 'open' || action === 'patch' || action === 'complete') && typeof path !== 'string') return;
+    if (view !== undefined && view !== 'all' && view !== 'today' && view !== 'overdue' && view !== 'week') return;
+    if (action === 'create' && (typeof title !== 'string' || !title.trim() || title.length > 300)) return;
+    if (action === 'timer') {
+      if (timerAction !== 'start' && timerAction !== 'stop' && timerAction !== 'pomodoro_start' && timerAction !== 'pomodoro_stop') return;
+      if ((timerAction === 'start' || timerAction === 'stop') && typeof path !== 'string') return;
+    }
+    return {
+      target,
+      action,
+      path: typeof path === 'string' ? path : undefined,
+      view,
+      topicId: typeof topicId === 'string' && topicId.length <= 120 ? topicId : undefined,
+      kpId: typeof kpId === 'string' && kpId.length <= 120 ? kpId : undefined,
+      title: typeof title === 'string' ? title : undefined,
+      priority: typeof priority === 'string' && priority.length <= 40 ? priority : undefined,
+      due: typeof due === 'string' && due.length <= 32 ? due : undefined,
+      scheduled: typeof scheduled === 'string' && scheduled.length <= 32 ? scheduled : undefined,
+      statusValue: typeof statusValue === 'string' && statusValue.length <= 40 ? statusValue : undefined,
+      timerAction: timerAction as EcosystemRequest['timerAction'],
+      operations: [],
+    };
+  }
+  if (action === 'complete' || action === 'timer' || view != null || topicId != null || kpId != null || title != null || priority != null || due != null || scheduled != null || statusValue != null || timerAction != null) return;
   if (target === 'pdf') {
     if (action === 'create' || action === 'patch') return;
     if (changes != null || revision != null) return;

@@ -3,6 +3,7 @@ import { type App, Modal, Notice } from 'obsidian';
 import type { CurriculumDraft } from '@/core/learning/CurriculumModels';
 import type { Sm2Rating } from '@/core/review/Sm2Scheduler';
 import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
+import type { EcosystemIntegration } from '@/features/ecosystem/EcosystemIntegration';
 
 /**
  * Obsidian-native Learning Dashboard Modal:
@@ -20,6 +21,7 @@ export class TutorLearningModal extends Modal {
   constructor(
     app: App,
     private readonly port: TutorLearningManagementPort,
+    private readonly ecosystem?: EcosystemIntegration,
   ) {
     super(app);
   }
@@ -224,7 +226,60 @@ export class TutorLearningModal extends Modal {
         });
       }
 
-      // 4. Mastery Path Adaptive SRS Queue (Engine A)
+      // 4. Linked TaskNotes Study Tasks (read-only projection + authorized create)
+      if (this.ecosystem) {
+        contentEl.createEl('h3', { text: 'Linked study tasks' });
+        const tnAvail = this.ecosystem.tasknotes.detectAvailability();
+        const progress = this.ecosystem.tasknotes.getObjectiveTaskProgress(topicId);
+        if (!tnAvail.available) {
+          contentEl.createEl('p', { text: 'Task plugin is not active; study task sync is unavailable.' });
+        } else {
+          contentEl.createEl('p', {
+            text: `${progress.completed}/${progress.total} linked task(s) completed (task completion does not replace mastery assessment).`,
+          });
+          if (decision.objective) {
+            const obj = decision.objective;
+            const createTaskBtn = contentEl.createEl('button', {
+              text: 'Create linked study task',
+              attr: { type: 'button' },
+            });
+            createTaskBtn.addEventListener('click', () => {
+              const ac = new AbortController();
+              void this.ecosystem?.invoke('learning-dashboard', {
+                target: 'tasknotes',
+                action: 'create',
+                topicId,
+                kpId: obj.id,
+                title: `Study: ${obj.title}`,
+                priority: 'normal',
+                operations: [],
+              }, ac.signal).then(res => {
+                this.feedbackText = res.status === 'ok'
+                  ? `Linked study task for "${obj.title}".`
+                  : res.message;
+                new Notice(this.feedbackText);
+                this.render();
+              });
+            });
+          }
+          if (progress.links.length > 0) {
+            const taskUl = contentEl.createEl('ul');
+            for (const link of progress.links) {
+              const li = taskUl.createEl('li', {
+                text: `[${link.lastKnownStatus}] ${link.objectiveTitle} `,
+              });
+              const openBtn = li.createEl('button', { text: 'Open task', attr: { type: 'button' } });
+              openBtn.addEventListener('click', () => {
+                void this.ecosystem?.tasknotes.openTaskNote(link.taskPath).catch((err: unknown) => {
+                  new Notice(err instanceof Error ? err.message : String(err));
+                });
+              });
+            }
+          }
+        }
+      }
+
+      // 5. Mastery Path Adaptive SRS Queue (Engine A)
       const adaptiveQueue = this.port.listAdaptiveReviewQueue(topicId);
       contentEl.createEl('h3', { text: 'Mastery path review queue' });
       contentEl.createEl('p', {

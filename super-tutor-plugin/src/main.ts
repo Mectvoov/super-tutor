@@ -56,6 +56,7 @@ import { VaultContentEvents } from './features/chat/workspace/VaultContentEvents
 import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { EcosystemIntegration } from './features/ecosystem/EcosystemIntegration';
 import { buildUntrustedPdfPromptContext } from './features/ecosystem/PdfIntegration';
+import type { LearningTaskLink } from './features/ecosystem/TaskNotesIntegration';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
 import { InteractiveSurfaceRuntime, InteractiveSurfaceView, SURFACE_VIEW } from './features/interactive/InteractiveSurfaceRuntime';
@@ -161,6 +162,12 @@ export default class ClaudianPlugin extends Plugin {
       // Provider workspace services are initialized lazily on first use.
 
       addIcon(SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG);
+      const getTaskNotesLinkPath = (): string => {
+        const pid = this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default';
+        return pid === 'default'
+          ? '.super-tutor/platform/tasknotes-links.json'
+          : `.super-tutor/profiles/${pid}/platform/tasknotes-links.json`;
+      };
       this.ecosystem = new EcosystemIntegration(
         this.app,
         () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default',
@@ -201,7 +208,25 @@ export default class ClaudianPlugin extends Plugin {
             return { evidenceId: reg.ref.evidenceId, deduplicated: reg.deduplicated };
           },
         },
+        {
+          read: async () => {
+            const p = getTaskNotesLinkPath();
+            if (!(await this.app.vault.adapter.exists(p))) return [];
+            const parsed = JSON.parse(await this.app.vault.adapter.read(p)) as { links?: LearningTaskLink[] };
+            return Array.isArray(parsed.links) ? parsed.links : [];
+          },
+          write: async (links) => {
+            const p = getTaskNotesLinkPath();
+            const dir = p.slice(0, p.lastIndexOf('/'));
+            if (!(await this.app.vault.adapter.exists(dir))) {
+              await this.app.vault.adapter.mkdir(dir);
+            }
+            await this.app.vault.adapter.write(p, JSON.stringify({ version: 1, links }, null, 2));
+          },
+        },
       );
+      await this.ecosystem.loadTaskNotes();
+      this.ecosystem.subscribeTaskNotesEvents();
       const surfaceFolder = '.super-tutor/interactive-surfaces';
       const interactive = new InteractiveSurfaceRuntime(this.app, {
         activeSession: () => {
@@ -237,7 +262,7 @@ export default class ClaudianPlugin extends Plugin {
         },
         openLearning: () => {
           const port = this.tutorRuntime.services.learningManagement;
-          if (port) new TutorLearningModal(this.app, port).open();
+          if (port) new TutorLearningModal(this.app, port, this.ecosystem).open();
         },
         cancel: async session => { await this.sessionMessaging.sendAsUser(session, { mode: 'interrupt' }); },
         send: async (session, text) => {
@@ -377,7 +402,7 @@ export default class ClaudianPlugin extends Plugin {
         name: 'Open learning dashboard and mastery path',
         callback: () => {
           if (this.tutorRuntime.services.learningManagement) {
-            new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement).open();
+            new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement, this.ecosystem).open();
           }
         },
       });
@@ -415,7 +440,7 @@ export default class ClaudianPlugin extends Plugin {
 
       this.tutorRuntime.platformOperations.registerUriHandler('dashboard', () => {
         if (this.tutorRuntime.services.learningManagement) {
-          new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement).open();
+          new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement, this.ecosystem).open();
         }
       });
       this.tutorRuntime.platformOperations.registerUriHandler('platform', () => {
@@ -465,6 +490,7 @@ export default class ClaudianPlugin extends Plugin {
   }
 
   onunload(): void {
+    this.ecosystem?.dispose();
     this.interactiveSurfaces?.freezeWorkspace();
     this.lifetime.abort();
     removeIcon(SUPER_TUTOR_ICON);
@@ -603,7 +629,10 @@ export default class ClaudianPlugin extends Plugin {
       notifyConversationListChanged: () => this.chatViews.notifyConversationListChanged(),
     });
     this.tutorRuntime = await createTutorRuntimeComposition({
-      onLearnerProfileChanged: profile => this.interactiveSurfaces?.profileChanged(profile),
+      onLearnerProfileChanged: profile => {
+        this.interactiveSurfaces?.profileChanged(profile);
+        void this.ecosystem?.loadTaskNotes();
+      },
       storage: domains.storage,
       providerHost: this.providerHost,
       getFallbackProviders: () => settings.getCommittedSettings().tutorFallbackProviders ?? [],

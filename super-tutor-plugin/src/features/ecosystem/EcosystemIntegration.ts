@@ -7,6 +7,12 @@ import { CanvasIntegration } from './CanvasIntegration';
 import { EcosystemConflict } from './EcosystemRevision';
 import { EXCALIDRAW_ID, ExcalidrawIntegration, getAutomateFactory } from './ExcalidrawIntegration';
 import { PdfIntegration, type PdfIntegrationHooks } from './PdfIntegration';
+import {
+  type LearningTaskLink,
+  type TaskNotesEventPayload,
+  TaskNotesIntegration,
+  type TaskNotesLinkStore,
+} from './TaskNotesIntegration';
 
 interface PluginInventory {
   plugins?: { manifests?: Record<string, { version: string }>; enabledPlugins?: Set<string> };
@@ -21,15 +27,34 @@ export class EcosystemIntegration {
   private readonly canvas: CanvasIntegration;
   private readonly excalidraw: ExcalidrawIntegration;
   private readonly pdf: PdfIntegration;
+  readonly tasknotes: TaskNotesIntegration;
   private readonly writing = new Set<string>();
   private readonly originByPath = new Map<string, { session: string; profile: string }>();
 
   constructor(private readonly app: App, private readonly activeProfile: () => string,
     private readonly confirm: Confirm = (session, request, signal) => confirmInObsidian(app, session, request, signal),
-    pdfHooks: PdfIntegrationHooks = {}) {
+    pdfHooks: PdfIntegrationHooks = {},
+    taskNotesLinkStore?: TaskNotesLinkStore) {
     this.canvas = new CanvasIntegration(app);
     this.excalidraw = new ExcalidrawIntegration(app);
     this.pdf = new PdfIntegration(app, pdfHooks);
+    this.tasknotes = new TaskNotesIntegration(app, taskNotesLinkStore);
+  }
+
+  loadTaskNotes(): Promise<void> {
+    return this.tasknotes.load();
+  }
+
+  subscribeTaskNotesEvents(onEvent?: (payload: TaskNotesEventPayload) => void): () => void {
+    return this.tasknotes.subscribeTaskEvents(onEvent);
+  }
+
+  listTaskNotesLinks(topicId?: string): readonly LearningTaskLink[] {
+    return this.tasknotes.listLearningLinks(topicId);
+  }
+
+  dispose(): void {
+    this.tasknotes.dispose();
   }
 
   readActivePdf(targetPath?: string) {
@@ -43,6 +68,7 @@ export class EcosystemIntegration {
 
   status(target: EcosystemTarget) {
     if (target === 'pdf') return this.pdf.status();
+    if (target === 'tasknotes') return this.tasknotes.detectAvailability();
     // Obsidian does not publish a plugin inventory API. Use host metadata only as a fail-closed availability signal.
     const inventory = this.app as App & PluginInventory;
     const manifest = inventory.plugins?.manifests?.[EXCALIDRAW_ID];
@@ -65,6 +91,9 @@ export class EcosystemIntegration {
 
     if (target === 'pdf') {
       return this.invokePdf(session, request, signal);
+    }
+    if (target === 'tasknotes') {
+      return this.invokeTaskNotes(session, request, signal);
     }
     const canvas = target === 'canvas';
     if (!vaultPath(path) || !(canvas ? path.endsWith('.canvas') : path.endsWith('.md') || (action !== 'create' && path.endsWith('.excalidraw')))) {
@@ -159,6 +188,91 @@ export class EcosystemIntegration {
       if (lockKey) this.writing.delete(lockKey);
     }
   }
+
+  private async invokeTaskNotes(session: string, request: EcosystemRequest, signal: AbortSignal): Promise<EcosystemResult> {
+    const { action, path, view, topicId, kpId, title, priority, due, scheduled, statusValue, timerAction } = request;
+    const profile = this.activeProfile();
+    const isMutating = action === 'create' || action === 'patch' || action === 'complete' || action === 'timer';
+    const lockKey = isMutating ? `tasknotes:${path ?? title ?? timerAction ?? 'op'}` : '';
+    if (lockKey && this.writing.has(lockKey)) return { status: 'conflict', message: 'Another TaskNotes operation is already in progress.' };
+    if (lockKey) this.writing.add(lockKey);
+    try {
+      signal.throwIfAborted();
+      if (isMutating) {
+        if (!await this.confirm(session, request, signal)) {
+          return signal.aborted
+            ? { status: 'cancelled', message: 'The operation was cancelled.' }
+            : { status: 'denied', message: 'The learner declined the TaskNotes operation.' };
+        }
+        signal.throwIfAborted();
+        if (profile !== this.activeProfile()) return { status: 'cancelled', message: 'The learner profile changed.' };
+      }
+
+      if (action === 'read') {
+        const tasks = await this.tasknotes.listTasks({ view, topicId, limit: 50 });
+        const caps = this.tasknotes.getCapabilities();
+        const timeInfo = path && caps['time.read'] ? await this.tasknotes.getTaskTime(path) : undefined;
+        const pomodoro = caps['pomodoro.read'] ? await this.tasknotes.getPomodoroStatus() : undefined;
+        return result({
+          tasks,
+          ...(topicId ? { objectiveProgress: this.tasknotes.getObjectiveTaskProgress(topicId) } : {}),
+          ...(timeInfo ? { time: timeInfo } : {}),
+          ...(pomodoro ? { pomodoro } : {}),
+        });
+      }
+      if (action === 'open') {
+        if (!path) throw new Error('TaskNotes task path is required.');
+        await this.tasknotes.openTaskNote(path);
+        this.originByPath.set(path, { session, profile });
+        return result({ path });
+      }
+      if (action === 'create') {
+        if (!title) throw new Error('Task title is required.');
+        const created = await this.tasknotes.createTask({
+          title,
+          priority,
+          due,
+          scheduled,
+          topicId,
+          kpId,
+          objectiveTitle: title,
+        });
+        this.originByPath.set(created.task.path, { session, profile });
+        return result(created);
+      }
+      if (action === 'patch') {
+        if (!path) throw new Error('Task path is required.');
+        const updated = await this.tasknotes.updateTask(path, {
+          ...(title ? { title } : {}),
+          ...(priority ? { priority } : {}),
+          ...(due ? { due } : {}),
+          ...(scheduled ? { scheduled } : {}),
+          ...(statusValue ? { status: statusValue } : {}),
+        });
+        return result(updated);
+      }
+      if (action === 'complete') {
+        if (!path) throw new Error('Task path is required.');
+        const completed = await this.tasknotes.completeTask(path);
+        return result({ task: completed, masteryNote: 'Task completion updates task progress only; knowledge mastery requires assessment evidence.' });
+      }
+      if (action === 'timer') {
+        if (timerAction === 'start' && path) return result(await this.tasknotes.startTaskTimer(path));
+        if (timerAction === 'stop' && path) return result(await this.tasknotes.stopTaskTimer(path));
+        if (timerAction === 'pomodoro_start') return result(await this.tasknotes.startPomodoro({ taskPath: path }));
+        if (timerAction === 'pomodoro_stop') return result(await this.tasknotes.stopPomodoro());
+        throw new Error('Invalid TaskNotes timer action.');
+      }
+      return { status: 'error', message: `Unsupported TaskNotes action: ${action}` };
+    } catch (error) {
+      return {
+        status: signal.aborted ? 'cancelled' : error instanceof EcosystemConflict ? 'conflict' : 'error',
+        message: error instanceof Error ? error.message : String(error),
+      };
+    } finally {
+      if (lockKey) this.writing.delete(lockKey);
+    }
+  }
 }
 
 function confirmInObsidian(app: App, session: string, request: EcosystemRequest, signal: AbortSignal): Promise<boolean> {
@@ -181,6 +295,22 @@ function confirmInObsidian(app: App, session: string, request: EcosystemRequest,
               notePath: request.notePath ?? request.path?.replace(/\.pdf$/i, ' - Annotations.md'),
               quote: request.quote,
               annotation: request.annotation,
+            }, null, 2),
+          });
+        }
+        if (request.target === 'tasknotes') {
+          this.contentEl.createEl('pre', {
+            text: JSON.stringify({
+              action: request.action,
+              path: request.path,
+              title: request.title,
+              priority: request.priority,
+              due: request.due,
+              scheduled: request.scheduled,
+              statusValue: request.statusValue,
+              topicId: request.topicId,
+              kpId: request.kpId,
+              timerAction: request.timerAction,
             }, null, 2),
           });
         }

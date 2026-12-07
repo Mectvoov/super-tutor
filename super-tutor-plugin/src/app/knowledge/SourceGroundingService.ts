@@ -19,16 +19,56 @@ import type { ObsidianVaultSource } from './ObsidianVaultSource';
  */
 export class SourceGroundingService {
   private readonly evidenceById = new Map<string, EvidenceRef>();
+  private readonly pdfDedupIndex = new Map<string, string>();
 
   constructor(
     private readonly vaultSource?: ObsidianVaultSource,
     private readonly kbManager?: KnowledgeBaseManager,
+    private readonly fileExists?: (path: string) => boolean,
   ) {}
 
   registerHit(hit: ScoredChunkHit): EvidenceRef {
     const ref = buildEvidenceRefFromHit(hit);
     this.evidenceById.set(ref.evidenceId, ref);
     return ref;
+  }
+
+  /**
+   * Registers a PDF page/selection citation with deduplication so identical
+   * (sourcePath, pageIndex, excerpt) citations reuse the same EvidenceRef.
+   */
+  registerPdfEvidence(input: {
+    readonly sourcePath: string;
+    readonly pageIndex: number;
+    readonly excerpt: string;
+    readonly selection?: string;
+  }): { readonly ref: EvidenceRef; readonly deduplicated: boolean } {
+    const cleanExcerpt = input.excerpt.trim().replace(/\s+/g, ' ').slice(0, 320);
+    const dedupKey = `${input.sourcePath}#p${input.pageIndex}:${cleanExcerpt.toLowerCase()}`;
+    const existingId = this.pdfDedupIndex.get(dedupKey);
+    if (existingId) {
+      const existing = this.evidenceById.get(existingId);
+      if (existing) return { ref: existing, deduplicated: true };
+    }
+
+    const evidenceId = `src:pdf:${this.pdfDedupIndex.size + 1}:${input.pageIndex}`;
+    const ref: EvidenceRef = {
+      evidenceId,
+      kind: 'pdf_page',
+      kbId: 'obsidian-vault-pdf',
+      documentKey: input.sourcePath,
+      sourcePath: input.sourcePath,
+      pageIndex: input.pageIndex,
+      excerpt: cleanExcerpt,
+      obsidianLinkText: buildObsidianNavigationTarget({
+        sourcePath: input.sourcePath,
+        pageIndex: input.pageIndex,
+        selection: input.selection,
+      }),
+    };
+    this.evidenceById.set(evidenceId, ref);
+    this.pdfDedupIndex.set(dedupKey, evidenceId);
+    return { ref, deduplicated: false };
   }
 
   registerVisualEvidence(input: {
@@ -110,6 +150,24 @@ export class SourceGroundingService {
           reason: 'Source note no longer exists in the vault.',
         };
       }
+    }
+
+    // 1b. Check Vault PDF existence (detects deleted or moved PDFs cleanly)
+    if (ref.kind === 'pdf_page' && this.fileExists) {
+      if (!this.fileExists(ref.sourcePath)) {
+        return {
+          evidenceId: ref.evidenceId,
+          sourcePath: ref.sourcePath,
+          status: 'deleted',
+          expectedDigest: ref.contentDigest,
+          reason: 'Source PDF no longer exists at this path (deleted or moved).',
+        };
+      }
+      return {
+        evidenceId: ref.evidenceId,
+        sourcePath: ref.sourcePath,
+        status: 'valid',
+      };
     }
 
     // 2. Check KnowledgeBaseManager document digest

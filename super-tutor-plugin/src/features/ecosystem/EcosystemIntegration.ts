@@ -6,6 +6,7 @@ import { t } from '@/i18n/i18n';
 import { CanvasIntegration } from './CanvasIntegration';
 import { EcosystemConflict } from './EcosystemRevision';
 import { EXCALIDRAW_ID, ExcalidrawIntegration, getAutomateFactory } from './ExcalidrawIntegration';
+import { PdfIntegration, type PdfIntegrationHooks } from './PdfIntegration';
 
 interface PluginInventory {
   plugins?: { manifests?: Record<string, { version: string }>; enabledPlugins?: Set<string> };
@@ -19,13 +20,20 @@ const result = (data: unknown): EcosystemResult => ({ status: 'ok', data });
 export class EcosystemIntegration {
   private readonly canvas: CanvasIntegration;
   private readonly excalidraw: ExcalidrawIntegration;
+  private readonly pdf: PdfIntegration;
   private readonly writing = new Set<string>();
   private readonly originByPath = new Map<string, { session: string; profile: string }>();
 
   constructor(private readonly app: App, private readonly activeProfile: () => string,
-    private readonly confirm: Confirm = (session, request, signal) => confirmInObsidian(app, session, request, signal)) {
+    private readonly confirm: Confirm = (session, request, signal) => confirmInObsidian(app, session, request, signal),
+    pdfHooks: PdfIntegrationHooks = {}) {
     this.canvas = new CanvasIntegration(app);
     this.excalidraw = new ExcalidrawIntegration(app);
+    this.pdf = new PdfIntegration(app, pdfHooks);
+  }
+
+  readActivePdf(targetPath?: string) {
+    return this.pdf.readActiveContext(targetPath);
   }
 
   origin(path: string): string | undefined {
@@ -34,6 +42,7 @@ export class EcosystemIntegration {
   }
 
   status(target: EcosystemTarget) {
+    if (target === 'pdf') return this.pdf.status();
     // Obsidian does not publish a plugin inventory API. Use host metadata only as a fail-closed availability signal.
     const inventory = this.app as App & PluginInventory;
     const manifest = inventory.plugins?.manifests?.[EXCALIDRAW_ID];
@@ -53,6 +62,10 @@ export class EcosystemIntegration {
     const availability = this.status(target);
     if (action === 'status') return result(availability);
     if (!availability.available) return { status: 'unavailable', message: `${target} unavailable. Use the inline Super Tutor whiteboard or diagram.` };
+
+    if (target === 'pdf') {
+      return this.invokePdf(session, request, signal);
+    }
     const canvas = target === 'canvas';
     if (!vaultPath(path) || !(canvas ? path.endsWith('.canvas') : path.endsWith('.md') || (action !== 'create' && path.endsWith('.excalidraw')))) {
       return { status: 'error', message: 'Use a supported Vault-relative file path.' };
@@ -103,6 +116,49 @@ export class EcosystemIntegration {
       if (writing) this.writing.delete(path);
     }
   }
+
+  private async invokePdf(session: string, request: EcosystemRequest, signal: AbortSignal): Promise<EcosystemResult> {
+    const { action, path, page, notePath, quote, annotation } = request;
+    const profile = this.activeProfile();
+    const lockKey = action === 'annotate' ? (notePath ?? path ?? 'pdf-annotate') : '';
+    if (lockKey && this.writing.has(lockKey)) return { status: 'conflict', message: 'Another request already holds this study note.' };
+    if (lockKey) this.writing.add(lockKey);
+    try {
+      signal.throwIfAborted();
+      if (action === 'annotate') {
+        if (!await this.confirm(session, request, signal)) {
+          return signal.aborted
+            ? { status: 'cancelled', message: 'The operation was cancelled.' }
+            : { status: 'denied', message: 'The learner declined the annotation write.' };
+        }
+        signal.throwIfAborted();
+        if (profile !== this.activeProfile()) return { status: 'cancelled', message: 'The learner profile changed.' };
+        if (!path || typeof page !== 'number') throw new Error('PDF path and 1-based page number are required.');
+        const saved = await this.pdf.createAnnotationNote({ pdfPath: path, page, notePath, quote, annotation });
+        this.originByPath.set(saved.pdfPath, { session, profile });
+        return result(saved);
+      }
+      if (action === 'open') {
+        if (!path) throw new Error('PDF path is required to open a page.');
+        const opened = await this.pdf.openAtPage(path, page ?? 1);
+        this.originByPath.set(opened.path, { session, profile });
+        return result(opened);
+      }
+      if (action === 'read') {
+        const ctx = await this.pdf.readActiveContext(path);
+        this.originByPath.set(ctx.path, { session, profile });
+        return result(ctx);
+      }
+      return { status: 'error', message: `Unsupported PDF action: ${action}` };
+    } catch (error) {
+      return {
+        status: signal.aborted ? 'cancelled' : error instanceof EcosystemConflict ? 'conflict' : 'error',
+        message: error instanceof Error ? error.message : String(error),
+      };
+    } finally {
+      if (lockKey) this.writing.delete(lockKey);
+    }
+  }
 }
 
 function confirmInObsidian(app: App, session: string, request: EcosystemRequest, signal: AbortSignal): Promise<boolean> {
@@ -117,6 +173,17 @@ function confirmInObsidian(app: App, session: string, request: EcosystemRequest,
           action: request.action, path: request.path ?? '', session,
         }) });
         if (request.operations.length) this.contentEl.createEl('pre', { text: JSON.stringify(request.operations, null, 2) });
+        if (request.target === 'pdf' && request.action === 'annotate') {
+          this.contentEl.createEl('pre', {
+            text: JSON.stringify({
+              pdfPath: request.path,
+              page: request.page,
+              notePath: request.notePath ?? request.path?.replace(/\.pdf$/i, ' - Annotations.md'),
+              quote: request.quote,
+              annotation: request.annotation,
+            }, null, 2),
+          });
+        }
         const cancel = this.contentEl.createEl('button', { text: t('ecosystem.deny'), attr: { type: 'button' } });
         const allow = this.contentEl.createEl('button', { text: t('ecosystem.allowOnce'), attr: { type: 'button' } });
         cancel.onclick = this.cancel;

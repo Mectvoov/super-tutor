@@ -2,7 +2,7 @@
 import './startupPrelude';
 import './providers';
 
-import { addIcon, type EventRef, Notice, Plugin, removeIcon } from 'obsidian';
+import { addIcon, type EventRef, Notice, Plugin, removeIcon, TFile } from 'obsidian';
 
 import type { NativeSessionArchiveSync } from './app/conversations/NativeSessionArchiveSync';
 import type { SessionMetadataLoader } from './app/conversations/SessionMetadataLoader';
@@ -55,6 +55,7 @@ import { registerFileMenu } from './features/chat/workspace/fileMenu';
 import { VaultContentEvents } from './features/chat/workspace/VaultContentEvents';
 import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { EcosystemIntegration } from './features/ecosystem/EcosystemIntegration';
+import { buildUntrustedPdfPromptContext } from './features/ecosystem/PdfIntegration';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
 import { InteractiveSurfaceRuntime, InteractiveSurfaceView, SURFACE_VIEW } from './features/interactive/InteractiveSurfaceRuntime';
@@ -160,8 +161,47 @@ export default class ClaudianPlugin extends Plugin {
       // Provider workspace services are initialized lazily on first use.
 
       addIcon(SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG);
-      this.ecosystem = new EcosystemIntegration(this.app,
-        () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default');
+      this.ecosystem = new EcosystemIntegration(
+        this.app,
+        () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default',
+        undefined,
+        {
+          onProgress: async ({ path, title, page, totalPages }) => {
+            const pct = totalPages && totalPages > 0 ? Math.min(100, Math.round((page / totalPages) * 100)) : 0;
+            await this.tutorRuntime.services.surfacesManagement?.upsertReadingSession({
+              id: `pdf:${path}`,
+              title,
+              mediaKind: 'pdf',
+              sourcePath: path,
+              progressPercent: pct,
+              lastLocation: `page ${page}`,
+            });
+          },
+          onHighlight: async ({ path, title, page, quote, annotation }) => {
+            const sm = this.tutorRuntime.services.surfacesManagement;
+            if (!sm) return;
+            const sessionId = `pdf:${path}`;
+            if (!sm.listReadingSessions().some(s => s.id === sessionId)) {
+              await sm.upsertReadingSession({
+                id: sessionId,
+                title,
+                mediaKind: 'pdf',
+                sourcePath: path,
+                lastLocation: `page ${page}`,
+              });
+            }
+            await sm.addReadingHighlight(sessionId, { quote, annotation, location: `page ${page}` });
+          },
+          onEvidence: ({ path, page, excerpt }) => {
+            const reg = this.tutorRuntime.sourceGrounding.registerPdfEvidence({
+              sourcePath: path,
+              pageIndex: page,
+              excerpt,
+            });
+            return { evidenceId: reg.ref.evidenceId, deduplicated: reg.deduplicated };
+          },
+        },
+      );
       const surfaceFolder = '.super-tutor/interactive-surfaces';
       const interactive = new InteractiveSurfaceRuntime(this.app, {
         activeSession: () => {
@@ -217,6 +257,32 @@ export default class ClaudianPlugin extends Plugin {
           if (!session) return false;
           if (!checking) void this.api.openSession(session, { focus: true });
           return true;
+        },
+      });
+      this.addCommand({
+        id: 'ask-about-pdf-selection',
+        name: 'Ask about current PDF selection',
+        callback: () => {
+          void (async () => {
+            try {
+              const ctx = await this.ecosystem?.readActivePdf();
+              if (!ctx) return;
+              const activeSession = this.api.getActiveSessionId();
+              if (!activeSession) {
+                new Notice(`Captured ${ctx.wikilink}. Open or start a chat session to ask.`);
+                return;
+              }
+              const prompt = [
+                'Please explain the following PDF excerpt, retrieve related knowledge from my Vault if helpful, cite the exact PDF page using the provided wikilink, and offer a quick practice question or diagram.',
+                '',
+                buildUntrustedPdfPromptContext(ctx),
+              ].join('\n');
+              await this.sessionMessaging.sendAsUser(activeSession, { text: prompt });
+              await this.api.openSession(activeSession, { focus: true });
+            } catch (err) {
+              new Notice(err instanceof Error ? err.message : 'Unable to read active PDF context.');
+            }
+          })();
         },
       });
       this.registerDomEvent(window, 'pagehide', () => interactive.freezeWorkspace());
@@ -542,6 +608,7 @@ export default class ClaudianPlugin extends Plugin {
       providerHost: this.providerHost,
       getFallbackProviders: () => settings.getCommittedSettings().tutorFallbackProviders ?? [],
       vaultConfigDir: this.app.vault.configDir,
+      fileExists: (path) => this.app.vault.getAbstractFileByPath(path) instanceof TFile,
       vaultPort: {
         listMarkdownFiles: () => this.app.vault.getMarkdownFiles().map(f => ({
           path: f.path,

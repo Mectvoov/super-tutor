@@ -1,4 +1,4 @@
-export type EcosystemTarget = 'canvas' | 'excalidraw';
+export type EcosystemTarget = 'canvas' | 'excalidraw' | 'pdf';
 export type EcosystemOperation =
   | { action: 'add'; id: string; x: number; y: number; text?: string; file?: string; shape?: 'rectangle' | 'ellipse' | 'diamond' }
   | { action: 'edit'; id: string; text: string }
@@ -8,9 +8,13 @@ export type EcosystemOperation =
 
 export interface EcosystemRequest {
   target: EcosystemTarget;
-  action: 'status' | 'open' | 'read' | 'create' | 'patch';
+  action: 'status' | 'open' | 'read' | 'create' | 'patch' | 'annotate';
   path?: string;
   revision?: string;
+  page?: number;
+  notePath?: string;
+  quote?: string;
+  annotation?: string;
   operations: readonly EcosystemOperation[];
 }
 
@@ -24,9 +28,40 @@ export const vaultPath = (value: unknown): value is string => typeof value === '
   && !/[\\:\p{Cc}\p{Cf}]/u.test(value) && value.split('/').every(segment => segment.trim() === segment && !!segment && !segment.startsWith('.'));
 
 export function decodeEcosystemRequest(value: Record<string, unknown>): EcosystemRequest | undefined {
-  const { target, action, path, revision, changes } = value;
-  if (target !== 'canvas' && target !== 'excalidraw') return;
-  if (action !== 'status' && action !== 'open' && action !== 'read' && action !== 'create' && action !== 'patch') return;
+  const { target, action, path, revision, changes, page, notePath, quote, annotation } = value;
+  if (target !== 'canvas' && target !== 'excalidraw' && target !== 'pdf') return;
+  if (action !== 'status' && action !== 'open' && action !== 'read' && action !== 'create' && action !== 'patch' && action !== 'annotate') return;
+  if (target === 'pdf') {
+    if (action === 'create' || action === 'patch') return;
+    if (changes != null || revision != null) return;
+    if (action === 'status') {
+      if (path != null || page != null || notePath != null || quote != null || annotation != null) return;
+      return { target, action, operations: [] };
+    }
+    if (path != null && (!vaultPath(path) || !path.toLowerCase().endsWith('.pdf'))) return;
+    if ((action === 'open' || action === 'annotate') && typeof path !== 'string') return;
+    if (page !== undefined && (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > 100_000)) return;
+    if (action === 'annotate') {
+      if (typeof page !== 'number') return;
+      if (notePath !== undefined && (!vaultPath(notePath) || !notePath.toLowerCase().endsWith('.md'))) return;
+      if (quote !== undefined && (typeof quote !== 'string' || quote.length > 4000)) return;
+      if (annotation !== undefined && (typeof annotation !== 'string' || annotation.length > 4000)) return;
+      if (!quote?.trim() && !annotation?.trim()) return;
+    } else if (notePath != null || quote != null || annotation != null) {
+      return;
+    }
+    return {
+      target,
+      action,
+      path: typeof path === 'string' ? path : undefined,
+      page: typeof page === 'number' ? page : undefined,
+      notePath: typeof notePath === 'string' ? notePath : undefined,
+      quote: typeof quote === 'string' ? quote : undefined,
+      annotation: typeof annotation === 'string' ? annotation : undefined,
+      operations: [],
+    };
+  }
+  if (action === 'annotate' || page != null || notePath != null || quote != null || annotation != null) return;
   const writing = action === 'create' || action === 'patch';
   if ((action !== 'status' && !vaultPath(path)) || (action === 'status' && path != null)) return;
   if (action === 'patch' ? typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision) : revision != null) return;

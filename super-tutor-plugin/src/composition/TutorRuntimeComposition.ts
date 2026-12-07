@@ -339,6 +339,7 @@ export async function createTutorRuntimeComposition(options: {
   readonly getFallbackProviders?: () => readonly FallbackProviderCandidate[];
   readonly vaultPort?: ObsidianVaultPort;
   readonly vaultConfigDir?: string;
+  readonly fileExists?: (path: string) => boolean;
   readonly tutorModelExecutor?: TutorModelExecutor;
   readonly onLearnerProfileChanged?: (profileId: string) => void;
 }): Promise<TutorRuntimeComposition> {
@@ -376,7 +377,7 @@ export async function createTutorRuntimeComposition(options: {
   const knowledgeBases = new KnowledgeBaseManager(scopedAdapter, documentParser);
   await knowledgeBases.load();
   const ragService = new HybridRetrievalService(knowledgeBases);
-  const sourceGrounding = new SourceGroundingService(vaultSource, knowledgeBases);
+  const sourceGrounding = new SourceGroundingService(vaultSource, knowledgeBases, options.fileExists);
 
   const learningPathStore = new LearningPathStore(scopedAdapter);
   const assessmentLedger = new AssessmentLedger(scopedAdapter);

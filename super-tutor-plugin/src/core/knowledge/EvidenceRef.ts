@@ -48,8 +48,13 @@ export function buildObsidianNavigationTarget(input: {
   readonly sourcePath: string;
   readonly heading?: string;
   readonly pageIndex?: number;
+  readonly selection?: string;
 }): string {
   if (input.pageIndex !== undefined && input.pageIndex >= 1 && input.sourcePath.toLowerCase().endsWith('.pdf')) {
+    const cleanSel = input.selection?.trim();
+    if (cleanSel && /^[0-9.,]+$/.test(cleanSel)) {
+      return `${input.sourcePath}#page=${input.pageIndex}&selection=${cleanSel}`;
+    }
     return `${input.sourcePath}#page=${input.pageIndex}`;
   }
   if (input.heading && input.heading.trim()) {

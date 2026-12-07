@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Obsidian 連携のリクエスト",
+    "confirmTarget": "{action} {path}（チャット {session}）",
+    "deny": "拒否",
+    "allowOnce": "今回のみ許可",
+    "returnToChat": "Super Tutor のチャットに戻る",
+    "drawingPath": "Excalidraw 図面のパス",
+    "exportBoard": "Excalidraw に書き出す",
+    "exportStrokesUnavailable": "書き出しはノードと接続に対応しています。このボードには手描きの線もあります。",
+    "exported": "図面を書き出しました。",
+    "exportFailed": "図面を書き出せませんでした。"
+  },
   "common": {
     "inputSuggestions": "入力候補",
     "save": "保存",

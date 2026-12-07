@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Demande d’intégration Obsidian",
+    "confirmTarget": "{action} {path} (conversation {session})",
+    "deny": "Refuser",
+    "allowOnce": "Autoriser une fois",
+    "returnToChat": "Revenir à la conversation Super Tutor",
+    "drawingPath": "Chemin du dessin Excalidraw",
+    "exportBoard": "Exporter vers Excalidraw",
+    "exportStrokesUnavailable": "L’export prend en charge les nœuds et les connexions. Ce tableau contient aussi des traits à main levée.",
+    "exported": "Dessin exporté.",
+    "exportFailed": "Impossible d’exporter le dessin."
+  },
   "common": {
     "inputSuggestions": "Suggestions de saisie",
     "save": "Enregistrer",

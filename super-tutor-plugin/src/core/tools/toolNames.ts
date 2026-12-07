@@ -57,6 +57,8 @@ export const TOOL_CLAUDIAN_WRITE_MEMORY = 'claudian_write_memory' as const;
 export const TOOL_CLAUDIAN_READ_SOURCE = 'claudian_read_source' as const;
 export const TOOL_CLAUDIAN_SEARCH_KNOWLEDGE = 'claudian_search_knowledge' as const;
 
+export const TOOL_SUPER_TUTOR_OBSIDIAN = 'super_tutor_obsidian' as const;
+
 const SCRIPT_TOOLS: readonly string[] = [TOOL_EXEC, 'js', 'mcp__cua_repl__js', TOOL_WORKFLOW];
 
 export function isScriptTool(name: string): boolean {
@@ -89,6 +91,7 @@ export const SESSION_TOOLS = [
   TOOL_CLAUDIAN_WRITE_MEMORY,
   TOOL_CLAUDIAN_READ_SOURCE,
   TOOL_CLAUDIAN_SEARCH_KNOWLEDGE,
+  TOOL_SUPER_TUTOR_OBSIDIAN,
 ] as const;
 export type SessionToolName = (typeof SESSION_TOOLS)[number];
 

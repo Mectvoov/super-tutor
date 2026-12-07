@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Obsidian 연동 요청",
+    "confirmTarget": "{action} {path} (채팅 {session})",
+    "deny": "거부",
+    "allowOnce": "한 번 허용",
+    "returnToChat": "Super Tutor 채팅으로 돌아가기",
+    "drawingPath": "Excalidraw 그림 경로",
+    "exportBoard": "Excalidraw로 내보내기",
+    "exportStrokesUnavailable": "내보내기는 노드와 연결을 지원합니다. 이 보드에는 손으로 그린 선도 있습니다.",
+    "exported": "그림을 내보냈습니다.",
+    "exportFailed": "그림을 내보낼 수 없습니다."
+  },
   "common": {
     "inputSuggestions": "입력 제안",
     "save": "저장",

@@ -5,6 +5,7 @@ import {
 } from '@/core/providers/conversationModel';
 import { ProviderRegistry } from '@/core/providers/ProviderRegistry';
 import type { ProviderId } from '@/core/providers/types';
+import type { EcosystemRequest, EcosystemResult } from '@/core/session-tools/EcosystemTool';
 import type {
   SessionToolDestinations,
   SessionToolListDestinationsArgs,
@@ -60,6 +61,7 @@ export class SessionMessagingService {
 
   constructor(private readonly deps: {
     getHost(): ChatFeatureHost;
+    obsidian?(session: string, args: EcosystemRequest, signal: AbortSignal): Promise<EcosystemResult>;
     getActiveConversationId(): string | null;
     /** Re-renders open model controls after a session's selection is switched. */
     refreshModelControls(providerId: ProviderId): void;
@@ -71,6 +73,8 @@ export class SessionMessagingService {
       this.track(AbortSignal.any([signal, binding.signal]), operation);
     return {
       port: {
+        obsidian: (args, signal) => invoke(signal, async current => this.deps.obsidian?.(conversationId, args, current)
+          ?? { status: 'unavailable', message: 'Obsidian integration is not available.' }),
         list: (args, signal) => invoke(signal, current => this.list(conversationId, args, current)),
         send: (args, signal) => invoke(signal, current => this.send(conversationId, args, current)),
         read: (args, signal) => invoke(signal, current => this.read(args, current)),

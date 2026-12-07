@@ -54,6 +54,7 @@ import { ChatViewPublisher } from './features/chat/workspace/ChatViewPublisher';
 import { registerFileMenu } from './features/chat/workspace/fileMenu';
 import { VaultContentEvents } from './features/chat/workspace/VaultContentEvents';
 import { ZenModeController } from './features/chat/zen/ZenModeController';
+import { EcosystemIntegration } from './features/ecosystem/EcosystemIntegration';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
 import { InteractiveSurfaceRuntime, InteractiveSurfaceView, SURFACE_VIEW } from './features/interactive/InteractiveSurfaceRuntime';
@@ -65,6 +66,7 @@ import { TutorAgentsModal } from './features/partner-groups/TutorAgentsModal';
 import { TutorPlatformModal } from './features/platform/TutorPlatformModal';
 import { ClaudianSettingTab } from './features/settings/ClaudianSettings';
 import { TutorSurfacesModal } from './features/surfaces/TutorSurfacesModal';
+import { t } from './i18n/i18n';
 import { getBuiltInProviderDefaultConfigs } from './providers/defaultProviderConfigs';
 import { SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG } from './shared/icons';
 
@@ -92,6 +94,7 @@ export default class ClaudianPlugin extends Plugin {
   private conversationLifecycle!: ConversationLifecycle;
   private vaultContentEvents!: VaultContentEvents;
   private tutorRuntime!: TutorRuntimeComposition;
+  private ecosystem?: EcosystemIntegration;
   private interactiveSurfaces?: InteractiveSurfaceRuntime;
   private settingsTab: ClaudianSettingTab | null = null;
   private readonly views = new ClaudianViews(
@@ -157,6 +160,8 @@ export default class ClaudianPlugin extends Plugin {
       // Provider workspace services are initialized lazily on first use.
 
       addIcon(SUPER_TUTOR_ICON, SUPER_TUTOR_ICON_SVG);
+      this.ecosystem = new EcosystemIntegration(this.app,
+        () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default');
       const surfaceFolder = '.super-tutor/interactive-surfaces';
       const interactive = new InteractiveSurfaceRuntime(this.app, {
         activeSession: () => {
@@ -184,6 +189,12 @@ export default class ClaudianPlugin extends Plugin {
           await adapter.ensureManagedFolder(surfaceFolder);
           await adapter.writeManagedFile(`${surfaceFolder}/${key}.json`, JSON.stringify(state));
         },
+        exportBoard: async (session, path, drawing, signal) => {
+          const operations = drawing.nodes.map(node => ({ action: 'add' as const, id: node.id, x: node.x, y: node.y,
+            text: node.text, shape: node.shape === 'circle' ? 'ellipse' as const : 'rectangle' as const }));
+          const connections = drawing.links.map(({ from, to }, index) => ({ action: 'connect' as const, id: `board-link-${index}`, from, to }));
+          return this.ecosystem?.invoke(session, { target: 'excalidraw', action: 'create', path, operations: [...operations, ...connections] }, signal);
+        },
         openLearning: () => {
           const port = this.tutorRuntime.services.learningManagement;
           if (port) new TutorLearningModal(this.app, port).open();
@@ -197,6 +208,17 @@ export default class ClaudianPlugin extends Plugin {
         },
       });
       this.interactiveSurfaces = interactive;
+      this.addCommand({
+        id: 'return-from-learning-visual',
+        name: t('ecosystem.returnToChat'),
+        checkCallback: checking => {
+          const file = this.app.workspace.getActiveFile();
+          const session = file && this.ecosystem?.origin(file.path);
+          if (!session) return false;
+          if (!checking) void this.api.openSession(session, { focus: true });
+          return true;
+        },
+      });
       this.registerDomEvent(window, 'pagehide', () => interactive.freezeWorkspace());
       this.registerView(SURFACE_VIEW, leaf => new InteractiveSurfaceView(leaf, interactive));
       this.app.workspace.onLayoutReady(() => { void interactive.restoreWorkspace().catch(() => undefined); });
@@ -492,6 +514,8 @@ export default class ClaudianPlugin extends Plugin {
     });
     this.sessionMessaging = new SessionMessagingService({
       getHost: () => this.chatHost,
+      obsidian: async (session, args, signal) => this.ecosystem?.invoke(session, args, signal)
+        ?? { status: 'unavailable', message: 'Obsidian integration is still starting.' },
       getActiveConversationId: () => this.views.getInputFocusView(this.zenMode.getActiveLeaf())?.getActiveTab()?.conversationId ?? null,
       refreshModelControls: providerId => this.chatViews.refreshModelSelector(providerId),
     });

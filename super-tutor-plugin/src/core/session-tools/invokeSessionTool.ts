@@ -11,6 +11,7 @@ import {
   TOOL_CLAUDIAN_SEARCH_KNOWLEDGE,
   TOOL_CLAUDIAN_SEND_MESSAGE,
   TOOL_CLAUDIAN_WRITE_MEMORY,
+  TOOL_SUPER_TUTOR_OBSIDIAN,
 } from '@/core/tools/toolNames';
 
 import { decodeSessionToolCall, type SessionToolResult } from './sessionToolSpecs';
@@ -43,6 +44,11 @@ export async function invokeSessionTool(
 
   try {
     const call = decoded.call;
+    if (call.tool === TOOL_SUPER_TUTOR_OBSIDIAN) {
+      if (!port.obsidian) return toolError('Obsidian integration is unavailable.');
+      const value = await port.obsidian(call.args, signal);
+      return { isError: value.status !== 'ok', text: JSON.stringify(value) };
+    }
     if (call.tool === TOOL_CLAUDIAN_CONSULT_SUBAGENT) {
       if (!port.consultSubagent) {
         return toolError('Subagent consultation is not configured for this session.');

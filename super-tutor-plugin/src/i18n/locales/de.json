@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Obsidian-Integrationsanfrage",
+    "confirmTarget": "{action} {path} (Chat {session})",
+    "deny": "Ablehnen",
+    "allowOnce": "Einmal erlauben",
+    "returnToChat": "Zum Super-Tutor-Chat zurückkehren",
+    "drawingPath": "Pfad der Excalidraw-Zeichnung",
+    "exportBoard": "Nach Excalidraw exportieren",
+    "exportStrokesUnavailable": "Der Export unterstützt Knoten und Verbindungen. Diese Tafel enthält auch Freihandlinien.",
+    "exported": "Zeichnung exportiert.",
+    "exportFailed": "Zeichnung konnte nicht exportiert werden."
+  },
   "common": {
     "inputSuggestions": "Eingabevorschläge",
     "save": "Speichern",

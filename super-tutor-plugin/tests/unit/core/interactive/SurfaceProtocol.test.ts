@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { gradeDeterministically } from '@/core/assessment/DeterministicGrader';
 import { canApplySurfaceUpdate, decodeSurface, decodeSurfaceUpdate, descentPoints, reduceSurfaceState, stateAfterSurfaceUpdate, surfaceFences, updateBoard } from '@/core/interactive/SurfaceProtocol';
+import { simulationMarkup } from '@/features/interactive/SurfaceSimulation';
 
 describe('interactive surface protocol', () => {
   it('accepts only supported declarative payloads and bounded numbers', () => {
@@ -91,4 +92,79 @@ it('captures only finished components from a settled reply', () => {
   const valid = '{"version":1,"id":"captured","kind":"whiteboard"}';
   expect(surfaceFences(['Explanation', fence + 'super-tutor-surface', valid, fence,
     fence + 'super-tutor-surface', '{"unfinished":true}'].join('\n'))).toEqual([valid + '\n']);
+});
+
+describe('HTML teaching simulation markup compatibility and security isolation', () => {
+  const baseSimulation = {
+    domain: [0, 4],
+    samples: 5,
+    parameters: [{ name: 'speed', label: 'Speed', min: 0, max: 10, step: 0.5, value: 2 }],
+    series: [{ label: 'Distance', expression: ['mul', 'speed', 'x'] }],
+  };
+
+  it('accepts both top-level markup and nested simulation.markup, and rejects conflicting or chart markup', () => {
+    const topLevel = decodeSurface(JSON.stringify({
+      version: 1, id: 'sim-top', kind: 'simulation', title: 'Physics',
+      markup: '<h2>Lab</h2><p>Speed: {{speed}}</p>',
+      simulation: baseSimulation,
+    }));
+    expect(topLevel?.kind).toBe('simulation');
+    expect(topLevel && topLevel.kind === 'simulation' ? topLevel.markup : undefined)
+      .toBe('<h2>Lab</h2><p>Speed: {{speed}}</p>');
+
+    const nested = decodeSurface(JSON.stringify({
+      version: 1, id: 'sim-nested', kind: 'simulation', title: 'Physics',
+      simulation: { ...baseSimulation, markup: '<h2>Nested</h2><p>{{result}}</p>' },
+    }));
+    expect(nested?.kind).toBe('simulation');
+    expect(nested && nested.kind === 'simulation' ? nested.markup : undefined)
+      .toBe('<h2>Nested</h2><p>{{result}}</p>');
+
+    // Identical top-level and nested markup is accepted
+    const identical = decodeSurface(JSON.stringify({
+      version: 1, id: 'sim-same', kind: 'simulation',
+      markup: '<p>Same</p>',
+      simulation: { ...baseSimulation, markup: '<p>Same</p>' },
+    }));
+    expect(identical?.kind).toBe('simulation');
+
+    // Conflicting top-level vs nested markup is rejected
+    expect(decodeSurface(JSON.stringify({
+      version: 1, id: 'sim-conflict', kind: 'simulation',
+      markup: '<p>Top</p>',
+      simulation: { ...baseSimulation, markup: '<p>Nested</p>' },
+    }))).toBeNull();
+
+    // Chart kind must never accept markup (top-level or nested)
+    expect(decodeSurface(JSON.stringify({
+      version: 1, id: 'chart-top', kind: 'chart',
+      markup: '<p>Nope</p>',
+      simulation: baseSimulation,
+    }))).toBeNull();
+    expect(decodeSurface(JSON.stringify({
+      version: 1, id: 'chart-nested', kind: 'chart',
+      simulation: { ...baseSimulation, markup: '<p>Nope</p>' },
+    }))).toBeNull();
+
+    // Oversized markup (> 8000 chars) is rejected
+    expect(decodeSurface(JSON.stringify({
+      version: 1, id: 'sim-huge', kind: 'simulation',
+      simulation: { ...baseSimulation, markup: 'a'.repeat(8001) },
+    }))).toBeNull();
+  });
+
+  it('escapes scripts, attributes, and unsafe tags while enforcing strict script-free CSP', () => {
+    const html = simulationMarkup(
+      '<h2>Lab</h2><script>alert(1)</script><img src=x onerror=alert(2)><div onclick="evil()">Hi</div><p>v={{speed}}, d={{result}}</p>',
+      { speed: 2.5 },
+      10,
+    );
+    expect(html).toContain('content="default-src \'none\'; form-action \'none\'; base-uri \'none\'"');
+    expect(html).toContain('<h2>Lab</h2>');
+    expect(html).toContain('<p>v=2.5, d=10</p>');
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<img ');
+    expect(html).not.toContain('<div onclick');
+    expect(html).toContain('&lt;script&gt;');
+  });
 });

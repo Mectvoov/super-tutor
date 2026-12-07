@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Запрос интеграции с Obsidian",
+    "confirmTarget": "{action} {path} (чат {session})",
+    "deny": "Отклонить",
+    "allowOnce": "Разрешить один раз",
+    "returnToChat": "Вернуться в чат Super Tutor",
+    "drawingPath": "Путь к рисунку Excalidraw",
+    "exportBoard": "Экспортировать в Excalidraw",
+    "exportStrokesUnavailable": "Экспорт поддерживает узлы и связи. На доске также есть рукописные штрихи.",
+    "exported": "Рисунок экспортирован.",
+    "exportFailed": "Не удалось экспортировать рисунок."
+  },
   "common": {
     "inputSuggestions": "Подсказки ввода",
     "save": "Сохранить",

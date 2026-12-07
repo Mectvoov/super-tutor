@@ -99,10 +99,16 @@ export function decodeSurfaceValue(value: unknown): SurfaceDescription | null {
         || !drawing({ nodes: value.nodes ?? [], links: value.links ?? [], strokes: [] })) return null;
       break;
     case 'chart':
-    case 'simulation':
-      if (!allowed(value, [...base, 'simulation', 'markup']) || !decodeSimulation(value.simulation)
-        || (value.markup !== undefined && (value.kind !== 'simulation' || !limited(value.markup, 8000)))) return null;
-      break;
+    case 'simulation': {
+      if (!allowed(value, [...base, 'simulation', 'markup']) || !own(value.simulation)) return null;
+      const { markup: nestedMarkup, ...configuration } = value.simulation;
+      const simulation = decodeSimulation(configuration);
+      const markup = value.markup ?? nestedMarkup;
+      if (!simulation || (value.markup !== undefined && nestedMarkup !== undefined && value.markup !== nestedMarkup)
+        || (markup !== undefined && (value.kind !== 'simulation' || typeof markup !== 'string' || markup.length > 8000))) return null;
+      return { version: 1, id: value.id, title: typeof value.title === 'string' ? value.title : undefined,
+        kind: value.kind, simulation, ...(typeof markup === 'string' ? { markup } : {}) };
+    }
     case 'mermaid':
       if (!allowed(value, [...base, 'diagram']) || !limited(value.diagram, 8000)
         || /[`]|%%\{|^---|<|https?:|\bclick\b/im.test(value.diagram)) return null;
@@ -202,7 +208,7 @@ export const SURFACE_PROMPT = [
   'whiteboard: optional nodes [{id,x,y,text,shape}] (shape is note, rect, or circle) in a 600×340 space and links [{from,to}] between node ids.',
   'mermaid: diagram string containing plain Mermaid syntax without links, HTML or directives.',
   'chart or simulation: simulation={domain:[min,max],samples:2..160,parameters:[{name,label,min,max,step,value}], series:[{label,expression}]}.',
-  'Expressions use numeric constants, x, a declared parameter name, or arrays with operators add,sub,mul,div,pow,sin,cos,abs,sqrt first. simulation can also contain safe markup with {{parameter}} placeholders.',
+  'Expressions use numeric constants, x, a declared parameter name, or arrays with operators add,sub,mul,div,pow,sin,cos,abs,sqrt first. For an HTML teaching simulation, put the safe markup string alongside the outer kind, id and simulation keys, with {{parameter}} placeholders. Keep parameters, domain, samples and series inside the simulation object.',
   'A learner follow-up includes a structured event with component id, revision, event id, definition and state. To change the same component, emit a version 1 kind update fence containing eventId, revision, and a full replacement description as surface. Preserve its id and kind. Do not send unsolicited updates.',
   'For an existing whiteboard include operations (maximum 32): {op:add-node,node:{id,x,y,text,shape}}, {op:edit-node,id,x?,y?,text?,shape?}, {op:remove-node,id}, {op:add-link,from,to}, or {op:remove-link,from,to}. Quote all names and preserve unrelated learner shapes and ink. An operations update is atomic.',
   'For an existing chart or simulation include parameters as an object with only changed parameter names and numeric values within the supplied bounds. Include the complete existing surface definition, with edits only where needed.',

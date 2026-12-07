@@ -5,10 +5,12 @@ import { type App, type Component, ItemView, MarkdownRenderChild, MarkdownRender
 
 import { simulate } from '@/core/interactive/Simulation';
 import {
-  canApplySurfaceUpdate, decodeSurface, decodeSurfaceUpdate, decodeSurfaceValue, descentPoints, initialSurfaceState, reduceSurfaceState,
+  type BoardDrawing, canApplySurfaceUpdate, decodeSurface, decodeSurfaceUpdate, decodeSurfaceValue, descentPoints, initialSurfaceState, reduceSurfaceState,
   restoreSurfaceState, stateAfterSurfaceUpdate, type SurfaceAction, type SurfaceDescription, surfaceFences, type SurfaceState, type SurfaceUpdate,
 } from '@/core/interactive/SurfaceProtocol';
+import type { EcosystemResult } from '@/core/session-tools/EcosystemTool';
 import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
+import { t } from '@/i18n/i18n';
 
 import { mountBoard } from './SurfaceBoard';
 import { mountQuiz } from './SurfaceQuiz';
@@ -35,6 +37,7 @@ interface SurfaceHost {
   write(key: string, value: unknown): Promise<void>;
   send(session: string, text: string): Promise<void>;
   cancel(session: string): Promise<void>;
+  exportBoard?(session: string, path: string, drawing: BoardDrawing, signal: AbortSignal): Promise<EcosystemResult | undefined>;
   openLearning(): void;
   readReply(session: string): Promise<string>;
   sessions(): Promise<readonly { readonly id: string; readonly title: string }[]>;
@@ -381,6 +384,7 @@ export class InteractiveSurfaceRuntime {
       for (const listener of entry.subscribers) listener(next);
       void this.persist(key, entry).catch(() => status.setText('The interaction could not be saved.'));
     };
+    const lifetime = new AbortController();
     let disposed = false;
     let update: (state: SurfaceState) => void = () => undefined;
     let cleanup: () => void = () => undefined;
@@ -388,6 +392,24 @@ export class InteractiveSurfaceRuntime {
       if (disposed) return;
       if (!entry.captured && owner.session && owner.profile === this.host.activeProfile()) {
         void this.persist(key, entry).catch(() => status.setText('The component could not be saved.'));
+      }
+      if (surface.kind === 'whiteboard' && owner.session && this.host.exportBoard) {
+        const session = owner.session;
+        const label = panel.createEl('label', { text: t('ecosystem.drawingPath') });
+        const input = label.createEl('input', { attr: { type: 'text', placeholder: 'Drawing.excalidraw.md' } });
+        const button = panel.createEl('button', { text: t('ecosystem.exportBoard'), attr: { type: 'button' } });
+        button.onclick = () => {
+          if (entry.state.kind !== 'whiteboard' || input.value.trim() === '') return;
+          if (entry.state.drawing.strokes.length) {
+            status.setText(t('ecosystem.exportStrokesUnavailable'));
+            return;
+          }
+          button.disabled = true;
+          void this.host.exportBoard?.(session, input.value.trim(), entry.state.drawing, lifetime.signal).then(value => {
+            if (!disposed) status.setText(value?.status === 'ok' ? t('ecosystem.exported') : value?.message ?? t('ecosystem.exportFailed'));
+          }).catch(() => { if (!disposed) status.setText(t('ecosystem.exportFailed')); })
+            .finally(() => { if (!disposed) button.disabled = false; });
+        };
       }
       const content = panel.createDiv();
       let mounted: SurfaceDescription | undefined;
@@ -485,6 +507,7 @@ export class InteractiveSurfaceRuntime {
     const dispose = () => {
       if (disposed) return;
       disposed = true;
+      lifetime.abort();
       this.#profileViews.delete(onProfileChanged);
       entry.owners--;
       cleanup();

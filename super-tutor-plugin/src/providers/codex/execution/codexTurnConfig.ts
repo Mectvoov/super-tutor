@@ -20,7 +20,7 @@ import { CODEX_PERMISSION_MODE_POLICY } from '@/providers/codex/permissionModes'
 import type { ConfigReadResult, SandboxPolicy } from '@/providers/codex/runtime/codexAppServerTypes';
 
 const PASSIVE_INSTRUCTIONS =
-  'Do not invoke tools. Complete the request only from the supplied input and context.';
+  'Complete the request only from the supplied input and context. Do not invoke tools, except the Super Tutor Obsidian integration tool (super_tutor_obsidian) when this thread exposes it. Use it for requested Canvas or Excalidraw operations and respect its learner authorization result.';
 
 export interface CodexPolicy {
   readonly approvalPolicy: string;

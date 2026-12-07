@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Obsidian integration request",
+    "confirmTarget": "{action} {path} (chat {session})",
+    "deny": "Decline",
+    "allowOnce": "Allow once",
+    "returnToChat": "Return to the Super Tutor chat",
+    "drawingPath": "Excalidraw drawing path",
+    "exportBoard": "Export to Excalidraw",
+    "exportStrokesUnavailable": "Export currently supports nodes and connections. This board also contains freehand strokes.",
+    "exported": "Drawing exported.",
+    "exportFailed": "Unable to export the drawing."
+  },
   "product": {
     "name": "Super Tutor",
     "addFile": "Add to Super Tutor",

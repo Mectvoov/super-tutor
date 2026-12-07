@@ -281,6 +281,7 @@ describe('Codex shared runtime', () => {
         'claudian_write_memory',
         'claudian_read_source',
         'claudian_search_knowledge',
+        'super_tutor_obsidian',
       ] : []);
     expect(specs.every((spec) => !('type' in spec))).toBe(true);
     expect(await sessionToolCall(process, 'thread-1')).toMatchObject({ result: { success: ported } });
@@ -288,7 +289,7 @@ describe('Codex shared runtime', () => {
     complete(process, 'thread-1');
     await output;
     // The version is published with the thread once Codex accepts its first turn.
-    expect(session.getSnapshot().providerState?.sessionToolVersion).toBe(ported ? 5 : undefined);
+    expect(session.getSnapshot().providerState?.sessionToolVersion).toBe(ported ? 6 : undefined);
     await session.dispose();
   });
 
@@ -323,8 +324,9 @@ describe('Codex shared runtime', () => {
       const process = await waitForRequest(resume ? 'thread/resume' : 'turn/start');
       const threadId = resume ? 'persisted' : 'thread-1';
       await waitForRequest('turn/start', 0, 1, rpc => rpc.params.threadId === threadId);
-      expect(process.requests.find(call => call.method === 'thread/start')!.params.dynamicTools ?? [])
-        .not.toEqual(expect.arrayContaining([expect.objectContaining({ namespace: 'claudian_sessions' })]));
+      const registered = process.requests.find(call => call.method === 'thread/start')!.params.dynamicTools ?? [];
+      const ecosystemTool = expect.objectContaining({ namespace: 'claudian_sessions', name: 'super_tutor_obsidian' });
+      expect(registered).toEqual(toolPolicy.kind === 'passive' ? [ecosystemTool] : []);
       expect(await sessionToolCall(process, threadId)).toMatchObject({ result: { success: false } });
       expect(port.list).not.toHaveBeenCalled();
       complete(process, threadId);

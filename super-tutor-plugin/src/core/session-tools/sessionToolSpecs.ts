@@ -8,7 +8,10 @@ import {
   TOOL_CLAUDIAN_SEARCH_KNOWLEDGE,
   TOOL_CLAUDIAN_SEND_MESSAGE,
   TOOL_CLAUDIAN_WRITE_MEMORY,
+  TOOL_SUPER_TUTOR_OBSIDIAN,
 } from '@/core/tools/toolNames';
+
+import { decodeEcosystemRequest, type EcosystemRequest } from './EcosystemTool';
 
 export type SessionToolSessionStatus = 'idle' | 'running' | 'awaiting-user';
 
@@ -206,6 +209,7 @@ export interface SessionToolSearchKnowledgeResult {
 }
 
 export type SessionToolCall =
+  | { readonly tool: typeof TOOL_SUPER_TUTOR_OBSIDIAN; readonly args: EcosystemRequest }
   | { readonly tool: typeof TOOL_CLAUDIAN_LIST_DESTINATIONS; readonly args: SessionToolListDestinationsArgs }
   | { readonly tool: typeof TOOL_CLAUDIAN_SEND_MESSAGE; readonly args: SessionToolSendMessageArgs }
   | { readonly tool: typeof TOOL_CLAUDIAN_READ_SESSION; readonly args: SessionToolReadSessionArgs }
@@ -407,6 +411,14 @@ const SEARCH_KNOWLEDGE_PROPERTIES = {
   },
 } as const satisfies Record<string, SessionToolProperty>;
 
+const OBSIDIAN_PROPERTIES = {
+  target: { type: 'string', description: 'excalidraw or canvas' },
+  action: { type: 'string', description: 'status, open, read, create, or patch' },
+  path: { type: 'string', description: 'Exact Vault-relative path. Use .canvas or .md. Omit for status.' },
+  revision: { type: 'string', description: 'For patch only, use the exact revision returned by read.' },
+  changes: { type: 'string', description: 'Ordered JSON list for create or patch. Operations are {action:"add",id,x,y,text?,file?,shape?}, {action:"edit",id,text}, {action:"move",id,x,y}, {action:"delete",id}, {action:"connect",id,from,to}. For Canvas, use file with an existing Markdown path to link a note. For Excalidraw, shape can be rectangle, ellipse or diamond.' },
+} as const satisfies Record<string, SessionToolProperty>;
+
 export const SESSION_TOOL_SPECS: readonly SessionToolSpec[] = [
   {
     name: TOOL_CLAUDIAN_LIST_DESTINATIONS,
@@ -507,9 +519,21 @@ export const SESSION_TOOL_SPECS: readonly SessionToolSpec[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: TOOL_SUPER_TUTOR_OBSIDIAN,
+    description: 'Work with durable Obsidian learning visuals. Choose Excalidraw for designed drawings and Canvas for large knowledge maps or learning paths linked to notes. Keep simple tasks inline. Use status to check availability. Read before patching; preserve learner changes. Operations require learner confirmation in Obsidian. Respect denial, never retry through native file tools, and offer an inline fallback if unavailable. Learners never need to write the tool JSON.',
+    inputSchema: { type: 'object', properties: OBSIDIAN_PROPERTIES, required: ['target', 'action'], additionalProperties: false },
+  },
 ];
 
 export function decodeSessionToolCall(name: string, args: unknown): SessionToolCallDecodeResult {
+  if (name === TOOL_SUPER_TUTOR_OBSIDIAN) {
+    const record = args as Record<string, unknown> | null;
+    const request = record && typeof record === 'object' && !Array.isArray(record)
+      && Object.keys(record).every(key => Object.hasOwn(OBSIDIAN_PROPERTIES, key)) && decodeEcosystemRequest(record);
+    return request ? { ok: true, call: { tool: name, args: request } }
+      : { ok: false, error: 'Invalid Obsidian integration arguments.' };
+  }
   if (
     name !== TOOL_CLAUDIAN_LIST_DESTINATIONS
     && name !== TOOL_CLAUDIAN_SEND_MESSAGE

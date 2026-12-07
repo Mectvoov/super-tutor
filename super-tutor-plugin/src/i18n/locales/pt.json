@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Pedido de integração com o Obsidian",
+    "confirmTarget": "{action} {path} (conversa {session})",
+    "deny": "Recusar",
+    "allowOnce": "Permitir uma vez",
+    "returnToChat": "Voltar à conversa do Super Tutor",
+    "drawingPath": "Caminho do desenho do Excalidraw",
+    "exportBoard": "Exportar para o Excalidraw",
+    "exportStrokesUnavailable": "A exportação aceita nós e conexões. Este quadro também contém traços à mão livre.",
+    "exported": "Desenho exportado.",
+    "exportFailed": "Não foi possível exportar o desenho."
+  },
   "common": {
     "inputSuggestions": "Sugestões de entrada",
     "save": "Salvar",

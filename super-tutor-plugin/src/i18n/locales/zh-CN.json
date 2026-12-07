@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Obsidian 联动授权",
+    "confirmTarget": "{action} {path}（对话 {session}）",
+    "deny": "拒绝",
+    "allowOnce": "仅允许本次",
+    "returnToChat": "返回 Super Tutor 对话",
+    "drawingPath": "Excalidraw 绘图路径",
+    "exportBoard": "导出到 Excalidraw",
+    "exportStrokesUnavailable": "当前支持导出节点和连线，此白板还含手绘笔迹。",
+    "exported": "绘图已导出。",
+    "exportFailed": "无法导出绘图。"
+  },
   "product": {
     "name": "Super Tutor",
     "addFile": "添加到 Super Tutor",

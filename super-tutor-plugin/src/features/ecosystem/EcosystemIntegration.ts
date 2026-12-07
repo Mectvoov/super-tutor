@@ -1,0 +1,137 @@
+import { type App, Modal, TFile, TFolder } from 'obsidian';
+
+import { type EcosystemRequest, type EcosystemResult, type EcosystemTarget, vaultPath } from '@/core/session-tools/EcosystemTool';
+import { t } from '@/i18n/i18n';
+
+import { CanvasIntegration } from './CanvasIntegration';
+import { EcosystemConflict } from './EcosystemRevision';
+import { EXCALIDRAW_ID, ExcalidrawIntegration, getAutomateFactory } from './ExcalidrawIntegration';
+
+interface PluginInventory {
+  plugins?: { manifests?: Record<string, { version: string }>; enabledPlugins?: Set<string> };
+  internalPlugins?: { plugins?: Record<string, { enabled?: boolean }> };
+  viewRegistry?: { getTypeByExtension?(extension: string): string | undefined };
+}
+
+type Confirm = (session: string, request: EcosystemRequest, signal: AbortSignal) => Promise<boolean>;
+const result = (data: unknown): EcosystemResult => ({ status: 'ok', data });
+
+export class EcosystemIntegration {
+  private readonly canvas: CanvasIntegration;
+  private readonly excalidraw: ExcalidrawIntegration;
+  private readonly writing = new Set<string>();
+  private readonly originByPath = new Map<string, { session: string; profile: string }>();
+
+  constructor(private readonly app: App, private readonly activeProfile: () => string,
+    private readonly confirm: Confirm = (session, request, signal) => confirmInObsidian(app, session, request, signal)) {
+    this.canvas = new CanvasIntegration(app);
+    this.excalidraw = new ExcalidrawIntegration(app);
+  }
+
+  origin(path: string): string | undefined {
+    const entry = this.originByPath.get(path);
+    return entry?.profile === this.activeProfile() ? entry.session : undefined;
+  }
+
+  status(target: EcosystemTarget) {
+    // Obsidian does not publish a plugin inventory API. Use host metadata only as a fail-closed availability signal.
+    const inventory = this.app as App & PluginInventory;
+    const manifest = inventory.plugins?.manifests?.[EXCALIDRAW_ID];
+    const installed = target === 'canvas' ? !!inventory.internalPlugins?.plugins?.canvas : !!manifest;
+    const enabled = target === 'canvas' ? inventory.internalPlugins?.plugins?.canvas?.enabled === true
+      : inventory.plugins?.enabledPlugins?.has(EXCALIDRAW_ID) === true;
+    const version = target === 'canvas' ? 'JSON Canvas 1.0' : manifest?.version;
+    const compatible = target === 'canvas' || /^2\.29\.([4-9]|[1-9]\d+)$/.test(version ?? '');
+    const api = target === 'canvas' ? typeof this.app.vault.process === 'function'
+      && inventory.viewRegistry?.getTypeByExtension?.('canvas') === 'canvas' : !!getAutomateFactory();
+    const available = installed && enabled && compatible && api;
+    return { installed, enabled, version, compatible, api, available, capabilities: available ? ['open', 'read', 'create', 'patch'] : [] };
+  }
+
+  async invoke(session: string, request: EcosystemRequest, signal: AbortSignal): Promise<EcosystemResult> {
+    const { action, target, path, operations, revision } = request;
+    const availability = this.status(target);
+    if (action === 'status') return result(availability);
+    if (!availability.available) return { status: 'unavailable', message: `${target} unavailable. Use the inline Super Tutor whiteboard or diagram.` };
+    const canvas = target === 'canvas';
+    if (!vaultPath(path) || !(canvas ? path.endsWith('.canvas') : path.endsWith('.md') || (action !== 'create' && path.endsWith('.excalidraw')))) {
+      return { status: 'error', message: 'Use a supported Vault-relative file path.' };
+    }
+    const writing = action === 'create' || action === 'patch';
+    const profile = this.activeProfile();
+    if (writing && this.writing.has(path)) return { status: 'conflict', message: 'Another request already holds this file.' };
+    if (writing) this.writing.add(path);
+    try {
+      signal.throwIfAborted();
+      if (!await this.confirm(session, request, signal)) return signal.aborted
+        ? { status: 'cancelled', message: 'The operation was cancelled.' } : { status: 'denied', message: 'The learner declined the operation.' };
+      signal.throwIfAborted();
+      if (profile !== this.activeProfile()) return { status: 'cancelled', message: 'The learner profile changed.' };
+      if (!this.status(target).available) return { status: 'unavailable', message: `${target} is no longer available.` };
+      const file = this.app.vault.getAbstractFileByPath(path);
+      let data: unknown;
+      let originPath = path;
+      if (action === 'create') {
+        const folder = path.includes('/') ? this.app.vault.getAbstractFileByPath(path.slice(0, path.lastIndexOf('/'))) : this.app.vault.getRoot();
+        if (!(folder instanceof TFolder) || file) throw new Error('Choose a new filename in an existing Vault folder.');
+        const created = canvas ? { path: (await this.canvas.create(path, operations)).path }
+          : await this.excalidraw.create(path, operations, signal);
+        data = created;
+        originPath = created.path;
+      } else {
+        if (!(file instanceof TFile)) throw new Error('File not found.');
+        if (action === 'open') {
+          const leaf = canvas ? this.app.workspace.getLeaf('tab') : await this.excalidraw.open(file);
+          if (canvas) await leaf.openFile(file);
+          await this.app.workspace.revealLeaf(leaf);
+          data = { path };
+        } else if (action === 'read') {
+          data = { path, ...await (canvas ? this.canvas.read(file) : this.excalidraw.read(file, signal)) };
+        } else {
+          if (!revision) throw new Error('Read the current revision before updating.');
+          const canWriteCanvas = () => !this.app.workspace.getLeavesOfType('canvas').some(leaf => leaf.getViewState().state?.file === path);
+          data = canvas ? { path, revision: await this.canvas.patch(file, revision, operations, signal, canWriteCanvas) }
+            : await this.excalidraw.patch(file, revision, operations, signal);
+        }
+      }
+      this.originByPath.set(originPath, { session, profile });
+      return result(data);
+    } catch (error) {
+      return { status: signal.aborted ? 'cancelled' : error instanceof EcosystemConflict ? 'conflict' : 'error',
+        message: error instanceof Error ? error.message : String(error) };
+    } finally {
+      if (writing) this.writing.delete(path);
+    }
+  }
+}
+
+function confirmInObsidian(app: App, session: string, request: EcosystemRequest, signal: AbortSignal): Promise<boolean> {
+  return new Promise(resolve => {
+    class Confirmation extends Modal {
+      private confirmed = false;
+      private readonly cancel = () => this.close();
+
+      onOpen() {
+        this.titleEl.setText(t('ecosystem.confirmTitle'));
+        this.contentEl.createEl('p', { text: t('ecosystem.confirmTarget', {
+          action: request.action, path: request.path ?? '', session,
+        }) });
+        if (request.operations.length) this.contentEl.createEl('pre', { text: JSON.stringify(request.operations, null, 2) });
+        const cancel = this.contentEl.createEl('button', { text: t('ecosystem.deny'), attr: { type: 'button' } });
+        const allow = this.contentEl.createEl('button', { text: t('ecosystem.allowOnce'), attr: { type: 'button' } });
+        cancel.onclick = this.cancel;
+        allow.onclick = () => { this.confirmed = true; this.close(); };
+        cancel.focus();
+        signal.addEventListener('abort', this.cancel, { once: true });
+        if (signal.aborted) this.close();
+      }
+
+      onClose() {
+        signal.removeEventListener('abort', this.cancel);
+        this.contentEl.empty();
+        resolve(this.confirmed && !signal.aborted);
+      }
+    }
+    new Confirmation(app).open();
+  });
+}

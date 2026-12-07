@@ -1,4 +1,5 @@
 import type { ProviderToolPolicy } from '@/core/execution';
+import { TOOL_SUPER_TUTOR_OBSIDIAN } from '@/core/tools/toolNames';
 import type {
   Thread,
   ThreadForkResult,
@@ -172,10 +173,10 @@ export class CodexThreadBinder {
       };
     }
 
-    // Only provider-default threads get dynamic tools, session tools included.
-    const dynamicTools = shouldExposeDynamicTools(request.toolPolicy)
-      ? this.connection.dynamicToolRegistry.getThreadStartSpecs()
-      : [];
+    const dynamicTools = this.connection.dynamicToolRegistry.getThreadStartSpecs().filter(spec =>
+      shouldExposeDynamicTools(request.toolPolicy)
+      || (request.toolPolicy?.kind === 'passive' && isCodexSessionTool(spec.namespace, spec.name)
+        && spec.name === TOOL_SUPER_TUTOR_OBSIDIAN));
     const result = await scope.open<ThreadStartResult>(
       'thread/start',
       {

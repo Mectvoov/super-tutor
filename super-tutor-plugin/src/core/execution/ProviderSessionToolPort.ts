@@ -4,8 +4,10 @@ import {
   TOOL_CLAUDIAN_READ_SOURCE,
   TOOL_CLAUDIAN_SEARCH_KNOWLEDGE,
   TOOL_CLAUDIAN_WRITE_MEMORY,
+  TOOL_SUPER_TUTOR_OBSIDIAN,
 } from '@/core/tools/toolNames';
 
+import type { EcosystemRequest, EcosystemResult } from '../session-tools/EcosystemTool';
 import type {
   SessionToolConsultSubagentArgs,
   SessionToolConsultSubagentResult,
@@ -35,6 +37,7 @@ import type { ProviderToolPolicy } from './ProviderExecutionRequest';
  * model-facing messages.
  */
 export interface ProviderSessionToolPort {
+  obsidian?(args: EcosystemRequest, signal: AbortSignal): Promise<EcosystemResult>;
   list(args: SessionToolListDestinationsArgs, signal: AbortSignal): Promise<SessionToolDestinations>;
   send(args: SessionToolSendMessageArgs, signal: AbortSignal): Promise<SessionToolSendMessageResult>;
   read(args: SessionToolReadSessionArgs, signal: AbortSignal): Promise<SessionToolReadSessionResult>;
@@ -65,6 +68,7 @@ const PASSIVE_AUTHORIZED_TUTOR_TOOLS: ReadonlySet<string> = new Set([
   TOOL_CLAUDIAN_CONSULT_SUBAGENT,
   TOOL_CLAUDIAN_READ_MEMORY,
   TOOL_CLAUDIAN_WRITE_MEMORY,
+  TOOL_SUPER_TUTOR_OBSIDIAN,
   TOOL_CLAUDIAN_READ_SOURCE,
   TOOL_CLAUDIAN_SEARCH_KNOWLEDGE,
 ]);

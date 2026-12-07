@@ -1,4 +1,16 @@
 {
+  "ecosystem": {
+    "confirmTitle": "Obsidian 整合授權",
+    "confirmTarget": "{action} {path}（對話 {session}）",
+    "deny": "拒絕",
+    "allowOnce": "僅允許本次",
+    "returnToChat": "返回 Super Tutor 對話",
+    "drawingPath": "Excalidraw 繪圖路徑",
+    "exportBoard": "匯出至 Excalidraw",
+    "exportStrokesUnavailable": "目前支援匯出節點與連線。這個白板也含有手繪筆跡。",
+    "exported": "繪圖已匯出。",
+    "exportFailed": "無法匯出繪圖。"
+  },
   "product": {
     "name": "Super Tutor",
     "addFile": "加入 Super Tutor",

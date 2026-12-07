@@ -27,6 +27,13 @@ npm run typecheck && npm run lint && npm run test && npm run build && npm run ch
 - Each piece of mutable state or policy has one authoritative owner; other modules read derived projections or call the owner's API. Do not add parallel flags, maps, or guards that must be kept in sync; consolidate into the owner instead. Code that only looks alike under different provider semantics is not shared policy.
 - Within that owner, model a lifecycle with more than two stages, or data valid only in some stages, as one discriminated union (a phase plus that stage's data) rather than independent booleans or nullable fields. Exceptions: facts that vary independently, and fields with deliberately different lifetimes; note which in a comment.
 
+## Obsidian ecosystem first
+
+- Inspect the designated test Vault's installed and enabled plugins and versions before building an overlapping feature. Verify the relevant public API, CLI, command, event, data format, and license with official references and targeted REA evidence.
+- For Excalidraw, Canvas, PDF++, TaskNotes, Full Calendar Remastered, Spaced Repetition, Dataview/Bases, and the Obsidian editor, prefer optional adapters to mature features. Verify availability and version compatibility and keep the current fallback or explain what is unavailable. Treat private runtime symbols as unsupported unless the upstream project documents them.
+- Put verified capabilities behind a small typed integration boundary with explicit, user-authorized writes. Keep the Tutor engines and lightweight components. Assign one authority per data kind, prevent duplicate records and schedules, and avoid bidirectional sync loops.
+- Never execute AI-generated JavaScript or let an AI edit learning material without authorization. Never install, enable, or modify another plugin without the user's authorization. Only one agent may edit this repository at a time.
+
 ## Local conventions
 
 - Before adding complexity for a speculative or vanishingly unlikely race or security edge case, explain the concrete failure mode, likelihood, and complexity cost to the user and get their buy-in. Do not silently expand scope for theoretical robustness.

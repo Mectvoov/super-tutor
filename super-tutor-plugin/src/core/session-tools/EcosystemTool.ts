@@ -1,4 +1,4 @@
-export type EcosystemTarget = 'canvas' | 'excalidraw' | 'pdf' | 'tasknotes';
+export type EcosystemTarget = 'canvas' | 'excalidraw' | 'pdf' | 'tasknotes' | 'spaced_repetition';
 export type EcosystemOperation =
   | { action: 'add'; id: string; x: number; y: number; text?: string; file?: string; shape?: 'rectangle' | 'ellipse' | 'diamond' }
   | { action: 'edit'; id: string; text: string }
@@ -6,9 +6,16 @@ export type EcosystemOperation =
   | { action: 'delete'; id: string }
   | { action: 'connect'; id: string; from: string; to: string };
 
+export interface SrDraftOperation {
+  readonly format: 'single_line' | 'single_line_reversed' | 'multiline' | 'multiline_reversed' | 'cloze';
+  readonly front: string;
+  readonly back?: string;
+  readonly sourceRef?: string;
+}
+
 export interface EcosystemRequest {
   target: EcosystemTarget;
-  action: 'status' | 'open' | 'read' | 'create' | 'patch' | 'annotate' | 'complete' | 'timer';
+  action: 'status' | 'open' | 'read' | 'create' | 'patch' | 'annotate' | 'complete' | 'timer' | 'review';
   path?: string;
   revision?: string;
   page?: number;
@@ -24,6 +31,8 @@ export interface EcosystemRequest {
   scheduled?: string;
   statusValue?: string;
   timerAction?: 'start' | 'stop' | 'pomodoro_start' | 'pomodoro_stop';
+  deckTag?: string;
+  cards?: readonly SrDraftOperation[];
   operations: readonly EcosystemOperation[];
 }
 
@@ -39,10 +48,43 @@ export const vaultPath = (value: unknown): value is string => typeof value === '
 export function decodeEcosystemRequest(value: Record<string, unknown>): EcosystemRequest | undefined {
   const {
     target, action, path, revision, changes, page, notePath, quote, annotation,
-    view, topicId, kpId, title, priority, due, scheduled, statusValue, timerAction,
+    view, topicId, kpId, title, priority, due, scheduled, statusValue, timerAction, deckTag, cards,
   } = value;
-  if (target !== 'canvas' && target !== 'excalidraw' && target !== 'pdf' && target !== 'tasknotes') return;
-  if (action !== 'status' && action !== 'open' && action !== 'read' && action !== 'create' && action !== 'patch' && action !== 'annotate' && action !== 'complete' && action !== 'timer') return;
+  if (target !== 'canvas' && target !== 'excalidraw' && target !== 'pdf' && target !== 'tasknotes' && target !== 'spaced_repetition') return;
+  if (action !== 'status' && action !== 'open' && action !== 'read' && action !== 'create' && action !== 'patch' && action !== 'annotate' && action !== 'complete' && action !== 'timer' && action !== 'review') return;
+  if (target === 'spaced_repetition') {
+    if (action === 'patch' || action === 'annotate' || action === 'complete' || action === 'timer') return;
+    if (action === 'status' || action === 'review') return { target, action, operations: [] };
+    if (typeof path !== 'string' || !vaultPath(path) || !path.toLowerCase().endsWith('.md')) return;
+    if (action === 'open' || action === 'read') return { target, action, path, operations: [] };
+    // action === 'create'
+    let parsedCards: unknown = cards;
+    if (typeof cards === 'string') {
+      try { parsedCards = JSON.parse(cards); } catch { return; }
+    }
+    if (!Array.isArray(parsedCards) || parsedCards.length === 0 || parsedCards.length > 30) return;
+    const validCards: SrDraftOperation[] = [];
+    for (const item of parsedCards as unknown[]) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+      const c = item as Record<string, unknown>;
+      if (c.format !== 'single_line' && c.format !== 'single_line_reversed' && c.format !== 'multiline' && c.format !== 'multiline_reversed' && c.format !== 'cloze') return;
+      if (typeof c.front !== 'string' || !c.front.trim() || c.front.length > 2000) return;
+      if (c.back !== undefined && (typeof c.back !== 'string' || c.back.length > 2000)) return;
+      if (c.sourceRef !== undefined && (typeof c.sourceRef !== 'string' || c.sourceRef.length > 400)) return;
+      validCards.push({ format: c.format, front: c.front, back: c.back, sourceRef: c.sourceRef });
+    }
+    return {
+      target,
+      action,
+      path,
+      deckTag: typeof deckTag === 'string' && deckTag.length <= 120 ? deckTag : '#flashcards',
+      topicId: typeof topicId === 'string' && topicId.length <= 120 ? topicId : undefined,
+      kpId: typeof kpId === 'string' && kpId.length <= 120 ? kpId : undefined,
+      cards: validCards,
+      operations: [],
+    };
+  }
+  if (action === 'review' || deckTag != null || cards != null) return;
   if (target === 'tasknotes') {
     if (action === 'annotate' || changes != null || revision != null || page != null || notePath != null || quote != null || annotation != null) return;
     if (action === 'status') return { target, action, operations: [] };

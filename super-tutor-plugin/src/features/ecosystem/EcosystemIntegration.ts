@@ -8,6 +8,12 @@ import { EcosystemConflict } from './EcosystemRevision';
 import { EXCALIDRAW_ID, ExcalidrawIntegration, getAutomateFactory } from './ExcalidrawIntegration';
 import { PdfIntegration, type PdfIntegrationHooks } from './PdfIntegration';
 import {
+  type LearningDeckLink,
+  type SpacedRepetitionDeckStore,
+  type SpacedRepetitionHooks,
+  SpacedRepetitionIntegration,
+} from './SpacedRepetitionIntegration';
+import {
   type LearningTaskLink,
   type TaskNotesEventPayload,
   TaskNotesIntegration,
@@ -28,21 +34,33 @@ export class EcosystemIntegration {
   private readonly excalidraw: ExcalidrawIntegration;
   private readonly pdf: PdfIntegration;
   readonly tasknotes: TaskNotesIntegration;
+  readonly spacedRepetition: SpacedRepetitionIntegration;
   private readonly writing = new Set<string>();
   private readonly originByPath = new Map<string, { session: string; profile: string }>();
 
   constructor(private readonly app: App, private readonly activeProfile: () => string,
     private readonly confirm: Confirm = (session, request, signal) => confirmInObsidian(app, session, request, signal),
     pdfHooks: PdfIntegrationHooks = {},
-    taskNotesLinkStore?: TaskNotesLinkStore) {
+    taskNotesLinkStore?: TaskNotesLinkStore,
+    srDeckStore?: SpacedRepetitionDeckStore,
+    srHooks: SpacedRepetitionHooks = {}) {
     this.canvas = new CanvasIntegration(app);
     this.excalidraw = new ExcalidrawIntegration(app);
     this.pdf = new PdfIntegration(app, pdfHooks);
     this.tasknotes = new TaskNotesIntegration(app, taskNotesLinkStore);
+    this.spacedRepetition = new SpacedRepetitionIntegration(app, srDeckStore, srHooks);
   }
 
   loadTaskNotes(): Promise<void> {
     return this.tasknotes.load();
+  }
+
+  loadSpacedRepetition(): Promise<void> {
+    return this.spacedRepetition.load();
+  }
+
+  listSpacedRepetitionDecks(topicId?: string): readonly LearningDeckLink[] {
+    return this.spacedRepetition.listDeckLinks(topicId);
   }
 
   subscribeTaskNotesEvents(onEvent?: (payload: TaskNotesEventPayload) => void): () => void {
@@ -69,6 +87,7 @@ export class EcosystemIntegration {
   status(target: EcosystemTarget) {
     if (target === 'pdf') return this.pdf.status();
     if (target === 'tasknotes') return this.tasknotes.detectAvailability();
+    if (target === 'spaced_repetition') return this.spacedRepetition.detectAvailability();
     // Obsidian does not publish a plugin inventory API. Use host metadata only as a fail-closed availability signal.
     const inventory = this.app as App & PluginInventory;
     const manifest = inventory.plugins?.manifests?.[EXCALIDRAW_ID];
@@ -87,6 +106,9 @@ export class EcosystemIntegration {
     const { action, target, path, operations, revision } = request;
     const availability = this.status(target);
     if (action === 'status') return result(availability);
+    if (target === 'spaced_repetition') {
+      return this.invokeSpacedRepetition(session, request, signal);
+    }
     if (!availability.available) return { status: 'unavailable', message: `${target} unavailable. Use the inline Super Tutor whiteboard or diagram.` };
 
     if (target === 'pdf') {
@@ -273,6 +295,59 @@ export class EcosystemIntegration {
       if (lockKey) this.writing.delete(lockKey);
     }
   }
+
+  private async invokeSpacedRepetition(session: string, request: EcosystemRequest, signal: AbortSignal): Promise<EcosystemResult> {
+    const { action, path, deckTag, cards, topicId, kpId } = request;
+    const profile = this.activeProfile();
+    if (action === 'review') {
+      const exec = this.spacedRepetition.executeReviewCommand();
+      return exec.executed ? result(exec) : { status: 'unavailable', message: exec.error ?? 'Spaced Repetition plugin is unavailable.' };
+    }
+    const lockKey = action === 'create' && path ? `sr:${path}` : '';
+    if (lockKey && this.writing.has(lockKey)) return { status: 'conflict', message: 'Another flashcard write is already in progress.' };
+    if (lockKey) this.writing.add(lockKey);
+    try {
+      signal.throwIfAborted();
+      if (action === 'create') {
+        if (!await this.confirm(session, request, signal)) {
+          return signal.aborted
+            ? { status: 'cancelled', message: 'The operation was cancelled.' }
+            : { status: 'denied', message: 'The learner declined creating flashcards.' };
+        }
+        signal.throwIfAborted();
+        if (profile !== this.activeProfile()) return { status: 'cancelled', message: 'The learner profile changed.' };
+        if (!path || !cards || cards.length === 0) throw new Error('Deck note path and flashcards are required.');
+        const saved = await this.spacedRepetition.createCardsInDeck({
+          notePath: path,
+          deckTag: deckTag ?? '#flashcards',
+          cards,
+          topicId,
+          kpId,
+        });
+        this.originByPath.set(saved.notePath, { session, profile });
+        return result(saved);
+      }
+      if (action === 'read') {
+        if (!path) throw new Error('Deck note path is required.');
+        const deck = await this.spacedRepetition.readDeckNote(path);
+        return result(deck);
+      }
+      if (action === 'open') {
+        if (!path) throw new Error('Deck note path is required.');
+        await this.spacedRepetition.openDeckNote(path);
+        this.originByPath.set(path, { session, profile });
+        return result({ path });
+      }
+      return { status: 'error', message: `Unsupported Spaced Repetition action: ${action}` };
+    } catch (error) {
+      return {
+        status: signal.aborted ? 'cancelled' : error instanceof EcosystemConflict ? 'conflict' : 'error',
+        message: error instanceof Error ? error.message : String(error),
+      };
+    } finally {
+      if (lockKey) this.writing.delete(lockKey);
+    }
+  }
 }
 
 function confirmInObsidian(app: App, session: string, request: EcosystemRequest, signal: AbortSignal): Promise<boolean> {
@@ -311,6 +386,17 @@ function confirmInObsidian(app: App, session: string, request: EcosystemRequest,
               topicId: request.topicId,
               kpId: request.kpId,
               timerAction: request.timerAction,
+            }, null, 2),
+          });
+        }
+        if (request.target === 'spaced_repetition') {
+          this.contentEl.createEl('pre', {
+            text: JSON.stringify({
+              path: request.path,
+              deckTag: request.deckTag,
+              topicId: request.topicId,
+              kpId: request.kpId,
+              cards: request.cards,
             }, null, 2),
           });
         }

@@ -277,6 +277,35 @@ export class TutorLearningModal extends Modal {
             }
           }
         }
+
+        contentEl.createEl('h3', { text: 'Linked flashcard decks' });
+        const srAvail = this.ecosystem.spacedRepetition.detectAvailability();
+        const decks = this.ecosystem.listSpacedRepetitionDecks(topicId);
+        if (!srAvail.available) {
+          contentEl.createEl('p', {
+            text: 'External spaced repetition plugin is not active; built-in review queues remain available below.',
+          });
+        } else {
+          const reviewBtn = contentEl.createEl('button', { text: 'Open spaced repetition review', attr: { type: 'button' } });
+          reviewBtn.addEventListener('click', () => {
+            const res = this.ecosystem?.spacedRepetition.executeReviewCommand();
+            if (res && !res.executed && res.error) new Notice(res.error);
+          });
+        }
+        if (decks.length > 0) {
+          const deckUl = contentEl.createEl('ul');
+          for (const deck of decks) {
+            const li = deckUl.createEl('li', {
+              text: `${deck.deckTag} (${deck.totalCards} cards, ${deck.reviewedCards} reviewed, ${deck.dueCards} due) `,
+            });
+            const openDeckBtn = li.createEl('button', { text: 'Open deck note', attr: { type: 'button' } });
+            openDeckBtn.addEventListener('click', () => {
+              void this.ecosystem?.spacedRepetition.openDeckNote(deck.notePath).catch((err: unknown) => {
+                new Notice(err instanceof Error ? err.message : String(err));
+              });
+            });
+          }
+        }
       }
 
       // 5. Mastery Path Adaptive SRS Queue (Engine A)

@@ -56,6 +56,7 @@ import { VaultContentEvents } from './features/chat/workspace/VaultContentEvents
 import { ZenModeController } from './features/chat/zen/ZenModeController';
 import { EcosystemIntegration } from './features/ecosystem/EcosystemIntegration';
 import { buildUntrustedPdfPromptContext } from './features/ecosystem/PdfIntegration';
+import type { LearningDeckLink } from './features/ecosystem/SpacedRepetitionIntegration';
 import type { LearningTaskLink } from './features/ecosystem/TaskNotesIntegration';
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
@@ -168,6 +169,12 @@ export default class ClaudianPlugin extends Plugin {
           ? '.super-tutor/platform/tasknotes-links.json'
           : `.super-tutor/profiles/${pid}/platform/tasknotes-links.json`;
       };
+      const getSrDeckLinkPath = (): string => {
+        const pid = this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default';
+        return pid === 'default'
+          ? '.super-tutor/platform/sr-deck-links.json'
+          : `.super-tutor/profiles/${pid}/platform/sr-deck-links.json`;
+      };
       this.ecosystem = new EcosystemIntegration(
         this.app,
         () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default',
@@ -224,8 +231,35 @@ export default class ClaudianPlugin extends Plugin {
             await this.app.vault.adapter.write(p, JSON.stringify({ version: 1, links }, null, 2));
           },
         },
+        {
+          read: async () => {
+            const p = getSrDeckLinkPath();
+            if (!(await this.app.vault.adapter.exists(p))) return [];
+            const parsed = JSON.parse(await this.app.vault.adapter.read(p)) as { links?: LearningDeckLink[] };
+            return Array.isArray(parsed.links) ? parsed.links : [];
+          },
+          write: async (links) => {
+            const p = getSrDeckLinkPath();
+            const dir = p.slice(0, p.lastIndexOf('/'));
+            if (!(await this.app.vault.adapter.exists(dir))) {
+              await this.app.vault.adapter.mkdir(dir);
+            }
+            await this.app.vault.adapter.write(p, JSON.stringify({ version: 1, links }, null, 2));
+          },
+        },
+        {
+          onRecallTrace: async ({ deckTag, notePath, reviewedCards, dueCards }) => {
+            await this.tutorRuntime.memoryTraces.appendTrace({
+              surface: 'quiz',
+              kind: 'sr:self_reported_recall',
+              entityId: notePath,
+              summary: `Observed Spaced Repetition self-reported review progress on ${deckTag} (${reviewedCards} reviewed, ${dueCards} due; mastery unchanged).`,
+            });
+          },
+        },
       );
       await this.ecosystem.loadTaskNotes();
+      await this.ecosystem.loadSpacedRepetition();
       this.ecosystem.subscribeTaskNotesEvents();
       const surfaceFolder = '.super-tutor/interactive-surfaces';
       const interactive = new InteractiveSurfaceRuntime(this.app, {
@@ -632,6 +666,7 @@ export default class ClaudianPlugin extends Plugin {
       onLearnerProfileChanged: profile => {
         this.interactiveSurfaces?.profileChanged(profile);
         void this.ecosystem?.loadTaskNotes();
+        void this.ecosystem?.loadSpacedRepetition();
       },
       storage: domains.storage,
       providerHost: this.providerHost,

@@ -412,8 +412,8 @@ const SEARCH_KNOWLEDGE_PROPERTIES = {
 } as const satisfies Record<string, SessionToolProperty>;
 
 const OBSIDIAN_PROPERTIES = {
-  target: { type: 'string', description: 'excalidraw, canvas, pdf, or tasknotes' },
-  action: { type: 'string', description: 'status, open, read, create, patch, annotate (pdf), complete (tasknotes), or timer (tasknotes)' },
+  target: { type: 'string', description: 'excalidraw, canvas, pdf, tasknotes, or spaced_repetition' },
+  action: { type: 'string', description: 'status, open, read, create, patch, annotate (pdf), complete/timer (tasknotes), or review (spaced_repetition)' },
   path: { type: 'string', description: 'Exact Vault-relative path (.canvas, .md, or .pdf). Omit for status or active pdf/tasknotes read.' },
   revision: { type: 'string', description: 'For canvas/excalidraw patch only, use the exact revision returned by read.' },
   changes: { type: 'string', description: 'Ordered JSON list for create or patch. Operations are {action:"add",id,x,y,text?,file?,shape?}, {action:"edit",id,text}, {action:"move",id,x,y}, {action:"delete",id}, {action:"connect",id,from,to}. For Canvas, use file with an existing Markdown path to link a note. For Excalidraw, shape can be rectangle, ellipse or diamond.' },
@@ -422,14 +422,16 @@ const OBSIDIAN_PROPERTIES = {
   quote: { type: 'string', description: 'For pdf annotate: learner-selected excerpt from the PDF (untrusted study text).' },
   annotation: { type: 'string', description: 'For pdf annotate: concise study note or explanation to append with the PDF citation.' },
   view: { type: 'string', description: 'For tasknotes read: all, today, overdue, or week.' },
-  topicId: { type: 'string', description: 'For tasknotes read/create: optional Super Tutor learning topic ID to link or filter.' },
-  kpId: { type: 'string', description: 'For tasknotes create: optional knowledge point ID to link.' },
+  topicId: { type: 'string', description: 'For tasknotes or spaced_repetition: optional Super Tutor learning topic ID to link or filter.' },
+  kpId: { type: 'string', description: 'For tasknotes or spaced_repetition create: optional knowledge point ID to link.' },
   title: { type: 'string', description: 'For tasknotes create/patch: task title.' },
   priority: { type: 'string', description: 'For tasknotes create/patch: task priority (e.g. high, normal, low).' },
   due: { type: 'string', description: 'For tasknotes create/patch: due date (YYYY-MM-DD).' },
   scheduled: { type: 'string', description: 'For tasknotes create/patch: scheduled date (YYYY-MM-DD).' },
   statusValue: { type: 'string', description: 'For tasknotes patch: target status value.' },
   timerAction: { type: 'string', description: 'For tasknotes timer: start, stop, pomodoro_start, or pomodoro_stop.' },
+  deckTag: { type: 'string', description: 'For spaced_repetition create: deck tag such as #flashcards/topic.' },
+  cards: { type: 'string', description: 'For spaced_repetition create: JSON array of {format:"single_line"|"single_line_reversed"|"multiline"|"multiline_reversed"|"cloze",front,back?,sourceRef?}. Never include <!--SR:...--> comments.' },
 } as const satisfies Record<string, SessionToolProperty>;
 
 export const SESSION_TOOL_SPECS: readonly SessionToolSpec[] = [

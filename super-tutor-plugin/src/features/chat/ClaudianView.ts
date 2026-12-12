@@ -33,6 +33,8 @@ import { t } from '@/i18n/i18n';
 import { SUPER_TUTOR_ICON } from '@/shared/icons';
 import { VaultMentionDataProvider } from '@/shared/mention/VaultMentionDataProvider';
 
+import { LearningWorkspace, type LearningWorkspacePort } from './view/LearningWorkspace';
+
 type LoadableView = {
   containerEl?: HTMLElement;
   load: () => Promise<void> | void;
@@ -64,7 +66,10 @@ export class ClaudianView extends ItemView implements ZenModeSource {
   private readonly layout: DualPaneLayout;
   private readonly presentation: ChatPresentationPlacement;
 
-  constructor(leaf: WorkspaceLeaf, plugin: ChatFeatureHost) {
+  private learning?: LearningWorkspace;
+  private savedLayout?: unknown;
+
+  constructor(leaf: WorkspaceLeaf, plugin: ChatFeatureHost, private readonly studyPort?: LearningWorkspacePort) {
     super(leaf);
     this.plugin = plugin;
     this.mentionDataProvider = new VaultMentionDataProvider(plugin.app);
@@ -166,10 +171,15 @@ export class ClaudianView extends ItemView implements ZenModeSource {
   }
 
   getState(): Record<string, unknown> {
-    return this.tabWorkspace.getState();
+    const layout = this.learning?.getState() ?? this.savedLayout;
+    return { ...this.tabWorkspace.getState(), ...(layout ? { learningLayout: layout } : {}) };
   }
 
   async setState(state: unknown, _result: ViewStateResult): Promise<void> {
+    if (state && typeof state === 'object' && 'learningLayout' in state) {
+      this.savedLayout = state.learningLayout;
+      this.learning?.setState(this.savedLayout);
+    }
     await this.tabWorkspace.setState(state);
   }
 
@@ -257,8 +267,12 @@ export class ClaudianView extends ItemView implements ZenModeSource {
       container = this.containerEl.createDiv();
     }
 
-    this.viewContainerEl = container;
-    this.viewContainerEl.empty();
+    container.empty();
+    if (this.studyPort && this.plugin.tutorRuntime) {
+      this.learning = new LearningWorkspace(this.app, container, this.plugin.tutorRuntime,
+        this.studyPort, () => this.getActiveTab()?.conversationId ?? null, () => this.getActiveTab()?.id, this.savedLayout);
+    }
+    this.viewContainerEl = this.learning?.shell.chat ?? container;
     this.viewContainerEl.addClass('super-tutor-container');
 
     const layoutElements = this.buildViewLayout(this.viewContainerEl);
@@ -383,6 +397,11 @@ export class ClaudianView extends ItemView implements ZenModeSource {
     tabManager?.beginShutdown();
     // Supersedes any pending compact transition before shutdown awaits.
     this.layout.dispose();
+    if (this.learning) {
+      this.savedLayout = this.learning.getState();
+      this.learning.dispose();
+      this.learning = undefined;
+    }
     this.sessions.dispose();
     this.tabCloseUndo?.hide();
     if (this.pendingTabBarUpdate !== null) {
@@ -777,7 +796,12 @@ export class ClaudianView extends ItemView implements ZenModeSource {
   }
 
   /** Tab membership, activity, or attention changed: session status, not the sessions listed. */
+  refreshLearning(): void {
+    this.learning?.refresh();
+  }
+
   private notifyConversationNavigationChanged(): void {
+    this.refreshLearning();
     this.sessions.refreshStatus();
     for (const view of this.plugin.getAllViews()) {
       if (view !== this) view.notifySessionStatusChanged();

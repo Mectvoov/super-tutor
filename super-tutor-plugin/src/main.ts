@@ -372,7 +372,30 @@ export default class ClaudianPlugin extends Plugin {
       });
       this.registerView(
         VIEW_TYPE_CLAUDIAN,
-        (leaf) => new ClaudianView(leaf, this.chatHost)
+        (leaf) => new ClaudianView(leaf, this.chatHost, {
+          send: async (session, text) => {
+            const result = await this.sessionMessaging.sendAsUser(session, { text });
+            if (result !== 'started' && result !== 'queued' && result !== 'steered') {
+              throw new Error(t('ecosystem.lessonSession'));
+            }
+          },
+          dashboard: () => {
+            const port = this.tutorRuntime.services.learningManagement;
+            if (port) new TutorLearningModal(this.app, port, this.ecosystem, this.lessonSender()).open();
+          },
+          inspect: topic => {
+            const { ledger } = this.tutorRuntime.learningEngine;
+            return {
+              errors: ledger.listErrors(topic).slice(0, 3).map(error => error.category),
+              evidence: ledger.listEvidence(topic).length,
+              hints: ledger.getMasterySamples(topic).reduce((sum, sample) => sum + sample.hintsUsed, 0),
+            };
+          },
+          memory: async topic => {
+            const traces = await this.tutorRuntime.memoryTraces.readTraces({ surface: 'quiz', limit: 100 });
+            return traces.filter(trace => trace.entityId.startsWith(topic + ':')).slice(-3).map(trace => trace.summary);
+          },
+        })
       );
       registerFileMenu({
         app: this.app,
@@ -682,6 +705,9 @@ export default class ClaudianPlugin extends Plugin {
     this.tutorRuntime = await createTutorRuntimeComposition({
       onLearnerProfileChanged: profile => {
         this.interactiveSurfaces?.profileChanged(profile);
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_CLAUDIAN)) {
+          if (leaf.view instanceof ClaudianView) leaf.view.refreshLearning();
+        }
         void this.ecosystem?.loadTaskNotes();
         void this.ecosystem?.loadSpacedRepetition();
       },

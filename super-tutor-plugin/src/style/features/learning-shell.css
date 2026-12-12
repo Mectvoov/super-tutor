@@ -1,0 +1,170 @@
+.workspace-leaf-content .view-content.super-tutor-learning-host {
+  padding: 0;
+  overflow: hidden;
+}
+
+.super-tutor-learning-shell {
+  container: st-shell / inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--background-primary);
+}
+
+.super-tutor-learning-shell .st-learning-nav {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.super-tutor-learning-shell .st-learning-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  height: 30px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+}
+
+.super-tutor-learning-shell .st-learning-nav button[aria-pressed="true"] {
+  background: var(--background-secondary);
+  color: var(--text-normal);
+}
+
+.super-tutor-learning-shell .st-learning-nav button:hover {
+  background: var(--background-modifier-hover);
+}
+
+.super-tutor-learning-shell .st-learning-nav svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.super-tutor-learning-shell .st-learning-body {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.super-tutor-learning-shell .st-learning-region {
+  box-sizing: border-box;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.super-tutor-learning-shell .st-learning-region:not(.st-learning-chat) {
+  flex: 0 1 var(--st-pane-width);
+  overflow: auto;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+
+.super-tutor-learning-shell .st-learning-region.st-learning-interactive {
+  min-width: 244px;
+  background: var(--background-primary);
+}
+
+.super-tutor-learning-shell .st-learning-region.st-learning-materials,
+.super-tutor-learning-shell .st-learning-region.st-learning-context {
+  min-width: 172px;
+}
+
+.super-tutor-learning-shell .st-learning-region.st-learning-chat {
+  min-width: 320px;
+}
+
+.super-tutor-learning-shell .st-learning-region[hidden],
+.super-tutor-learning-shell .st-learning-resize[hidden] {
+  display: none;
+}
+
+.super-tutor-learning-shell .st-learning-resize {
+  flex: 0 0 6px;
+  background: linear-gradient(to right, transparent 2px, var(--background-modifier-border) 2px 3px, transparent 3px);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.super-tutor-learning-shell .st-learning-resize:hover,
+.super-tutor-learning-shell .st-learning-resize:focus-visible {
+  background: var(--interactive-accent);
+}
+
+.super-tutor-learning-shell .st-learning-nav button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.super-tutor-learning-shell :is(.st-learning-materials, .st-learning-context) :is(input, textarea, select, button) {
+  max-width: 100%;
+}
+
+.super-tutor-learning-shell :is(.st-learning-materials, .st-learning-context) textarea {
+  width: 100%;
+  min-height: 7em;
+  max-height: 45vh;
+  resize: vertical;
+}
+
+@container st-shell (width < 700px) {
+  .super-tutor-learning-shell .st-learning-body .st-learning-region {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .super-tutor-learning-shell .st-learning-nav button {
+    flex: 1;
+    justify-content: center;
+    padding: 0 6px;
+  }
+}
+
+@container st-shell (width < 440px) {
+  .super-tutor-learning-shell .st-learning-nav button[aria-pressed="false"] .st-learning-label {
+    display: none;
+  }
+}
+
+.super-tutor-learning-shell :is(.st-learning-materials, .st-learning-context) h5 {
+  margin: 1.2em 0 .45em;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+}
+.super-tutor-learning-shell .st-learning-region > h5:first-child { margin-top: 0; }
+.super-tutor-learning-shell .st-learning-materials :is(input, textarea, select, button),
+.super-tutor-learning-shell .st-learning-context progress {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-bottom: 8px;
+}
+.super-tutor-learning-shell .st-learning-materials button {
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.super-tutor-learning-shell .st-learning-materials textarea { resize: vertical; max-height: 40vh; }
+.super-tutor-learning-shell .st-learning-materials summary { cursor: pointer; margin: 8px 0; }
+.super-tutor-learning-shell .st-study-files { max-height: 22vh; overflow: auto; }
+.super-tutor-learning-shell .st-study-files button { background: transparent; text-align: start; box-shadow: none; }
+.super-tutor-learning-shell .st-study-files button:hover { background: var(--background-modifier-hover); }
+.super-tutor-learning-shell .st-learning-interactive .super-tutor-surface-actions { flex-wrap: wrap; }
+
+.super-tutor-learning-shell .st-study-docked .st-study-dock { display: none; }

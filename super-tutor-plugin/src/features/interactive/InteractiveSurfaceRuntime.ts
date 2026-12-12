@@ -347,8 +347,10 @@ export class InteractiveSurfaceRuntime {
     };
     return new class extends MarkdownRenderChild {
       onload(): void {
-        const timer = el.win.requestAnimationFrame(() => prepare(this));
-        this.register(() => el.win.cancelAnimationFrame(timer));
+        // A hidden Obsidian window can suspend animation frames indefinitely.
+        // Defer until the Markdown block has its message ancestor even there.
+        const timer = el.win.setTimeout(() => prepare(this), 0);
+        this.register(() => el.win.clearTimeout(timer));
       }
 
       onunload(): void { dispose?.(); }
@@ -381,6 +383,9 @@ export class InteractiveSurfaceRuntime {
       const next = reduceSurfaceState(entry.state, action);
       if (entry.state === next) return;
       entry.state = next;
+      if (action.type === 'quiz-progress' && action.progress.feedback) {
+        panel.dispatchEvent(new Event('st-assessed', { bubbles: true }));
+      }
       entry.revision++;
       for (const listener of entry.subscribers) listener(next);
       void this.persist(key, entry).catch(() => status.setText('The interaction could not be saved.'));
@@ -449,6 +454,14 @@ export class InteractiveSurfaceRuntime {
       entry.subscribers.add(update);
       const actions = panel.createDiv({ cls: 'super-tutor-surface-actions' });
       if (inline) {
+        if (container.closest('.st-learning-chat')) {
+          const dock = actions.createEl('button', { cls: 'st-study-dock', text: t('study.dock'), attr: { type: 'button' } });
+          dock.onclick = () => {
+            if (panel.dispatchEvent(new Event('st-dock', { bubbles: true, cancelable: true }))) {
+              status.setText(t('study.session'));
+            }
+          };
+        }
         const open = actions.createEl('button', { text: 'Open in workspace', attr: { type: 'button' } });
         open.onclick = () => { void this.expand(input).catch(() => status.setText('Unable to open this component.')); };
       }
@@ -517,6 +530,7 @@ export class InteractiveSurfaceRuntime {
     const dispose = () => {
       if (disposed) return;
       disposed = true;
+      panel.dispatchEvent(new Event('st-release', { bubbles: true }));
       lifetime.abort();
       this.#profileViews.delete(onProfileChanged);
       entry.owners--;

@@ -1,4 +1,37 @@
 {
+  "study": {
+    "path": "学习路径",
+    "manage": "管理路径",
+    "material": "学习材料",
+    "search": "搜索笔记与 PDF",
+    "choose": "选择学习路径",
+    "teach": "用摘录开始教学",
+    "expand": "在导师对话中展开组件，即可在这里练习。",
+    "session": "请先开始对话。",
+    "sent": "已发送给导师",
+    "failed": "操作失败，请重试。",
+    "review": "发送前请核对摘录。",
+    "goal": "学习目标",
+    "next": "下一步",
+    "requires": "前置知识",
+    "mastery": "掌握度",
+    "mistakes": "近期错误",
+    "hints": "提示使用次数",
+    "sources": "路径来源",
+    "evidence": "证据条数",
+    "reviewAt": "下次复习",
+    "memory": "近期学习记忆",
+    "back": "返回对话",
+    "dock": "在练习区展开"
+  },
+  "learningShell": {
+    "regions": "学习工作区",
+    "materials": "材料",
+    "chat": "导师",
+    "interactive": "互动练习",
+    "context": "学习进度",
+    "resize": "调整{name}宽度"
+  },
   "ecosystem": {
     "lessonAssisted": "本次使用了提示，不计入独立掌握度。",
     "lessonExcerpt": "粘贴笔记摘录（最多 1200 字）",

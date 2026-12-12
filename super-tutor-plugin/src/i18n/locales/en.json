@@ -1,4 +1,37 @@
 {
+  "study": {
+    "path": "Learning path",
+    "manage": "Manage paths",
+    "material": "Material",
+    "search": "Search notes and PDFs",
+    "choose": "Choose a learning path",
+    "teach": "Teach from excerpt",
+    "expand": "Expand a component from the tutor conversation to work here.",
+    "session": "Start a conversation first.",
+    "sent": "Sent to tutor",
+    "failed": "Could not complete this action.",
+    "review": "Check the excerpt before sending.",
+    "goal": "Learning goal",
+    "next": "Next step",
+    "requires": "Prerequisites",
+    "mastery": "Mastery",
+    "mistakes": "Recent errors",
+    "hints": "Hints used",
+    "sources": "Path sources",
+    "evidence": "Evidence records",
+    "reviewAt": "Next review",
+    "memory": "Recent learning",
+    "back": "Return to conversation",
+    "dock": "Expand in practice"
+  },
+  "learningShell": {
+    "regions": "Learning workspace",
+    "materials": "Materials",
+    "chat": "Tutor",
+    "interactive": "Practice",
+    "context": "Progress",
+    "resize": "Resize {name}"
+  },
   "ecosystem": {
     "lessonAssisted": "Hints used. This attempt does not count toward independent mastery.",
     "lessonExcerpt": "Paste a note excerpt (up to 1200 characters)",

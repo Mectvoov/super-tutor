@@ -1,5 +1,8 @@
 import type { QuizProgress, SurfaceAction, SurfaceDescription, SurfaceState } from '@/core/interactive/SurfaceProtocol';
 import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
+import { t } from '@/i18n/i18n';
+
+import { lessonEvidence } from './lessonEvidence';
 
 export function mountQuiz(
   panel: HTMLElement,
@@ -99,7 +102,15 @@ export function mountQuiz(
       reveal.onclick = () => { save({ ...state, answer: readAnswer(), hintsUsed: state.hintsUsed + 1 }); render(); };
     }
     if (state.feedback) {
+      const evidence = lessonEvidence(state, learning);
       status.setText(state.feedback);
+      if ('action' in evidence) {
+        content.createEl('p', { text: t('ecosystem.lessonProgress', {
+          score: evidence.mastery === undefined ? '—' : Math.round(evidence.mastery * 100) + '%',
+          action: evidence.action,
+          objective: evidence.objective ?? '',
+        }) });
+      }
       if (!card.topicId && !state.promoted && learning.promoteTemporaryQuestion) {
         const promote = content.createEl('button', { text: 'Confirm and add to a learning path', attr: { type: 'button' } });
         promote.onclick = () => { void guarded('Creating a learning path…', async signal => {
@@ -117,6 +128,9 @@ export function mountQuiz(
       const answer = readAnswer();
       if (!answer || pending) return;
       submit.disabled = true;
+      const controls = Array.from(form.querySelectorAll('input, textarea, button')).filter(control =>
+        control.instanceOf(HTMLElement) && !control.hasAttribute('disabled'));
+      for (const control of controls) control.setAttribute('disabled', '');
       const hintsUsed = progress?.hintsUsed ?? state.hintsUsed;
       void guarded('Grading…', async signal => {
         if (card.topicId ? !learning.submitSurfaceQuestion : !learning.gradeTemporaryQuestion) throw new Error('Grading is unavailable.');
@@ -124,11 +138,17 @@ export function mountQuiz(
           ? await learning.submitSurfaceQuestion!(card, answer, hintsUsed, signal)
           : await learning.gradeTemporaryQuestion!(card, answer, signal);
         if (disposed || signal.aborted) return;
-        const evidence = [verdict.attemptId ? `Attempt ${verdict.attemptId}` : '', verdict.mastery ? 'Mastery updated' : ''].filter(Boolean);
+        const evidence = [
+          verdict.attemptId ? `Attempt ${verdict.attemptId}` : '',
+          verdict.mastery && hintsUsed > 0 ? t('ecosystem.lessonAssisted') : '',
+        ].filter(Boolean);
         const feedback = [verdict.finalResult, verdict.semantic?.feedback ?? verdict.deterministic.explanation, ...evidence].join(' · ');
         save({ card, answer, hintsUsed, feedback: feedback.slice(0, 4000), attemptId: verdict.attemptId });
         render();
-      }).finally(() => { if (!disposed) submit.disabled = false; });
+      }).finally(() => { if (!disposed) {
+        submit.disabled = false;
+        for (const control of controls) control.removeAttribute('disabled');
+      } });
     };
   };
   next.onclick = () => { void guarded('Generating…', async signal => {

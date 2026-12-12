@@ -98,6 +98,30 @@ export default class ClaudianPlugin extends Plugin {
   private vaultContentEvents!: VaultContentEvents;
   private tutorRuntime!: TutorRuntimeComposition;
   private ecosystem?: EcosystemIntegration;
+  private lessonSession(): string | null {
+    const focused = this.api.getActiveSessionId();
+    if (focused) return focused;
+    const sessions = new Set(this.app.workspace.getLeavesOfType(VIEW_TYPE_CLAUDIAN)
+      .map(({ view }) => view instanceof ClaudianView ? view.getActiveTab()?.conversationId : null)
+      .filter((session): session is string => typeof session === 'string' && !!session));
+    return sessions.size === 1 ? [...sessions][0] : null;
+  }
+
+  private lessonSender() {
+    const session = this.lessonSession();
+    const profile = this.tutorRuntime.services.platformManagement?.getActiveProfile().id;
+    return async (prompt: string) => {
+      if (!session || session !== this.lessonSession()
+        || profile !== this.tutorRuntime.services.platformManagement?.getActiveProfile().id) {
+        throw new Error(t('ecosystem.lessonSession'));
+      }
+      const result = await this.sessionMessaging.sendAsUser(session, { text: prompt });
+      if (result !== 'started' && result !== 'queued' && result !== 'steered') {
+        throw new Error(t('ecosystem.lessonSession'));
+      }
+    };
+  }
+
   private interactiveSurfaces?: InteractiveSurfaceRuntime;
   private settingsTab: ClaudianSettingTab | null = null;
   private readonly views = new ClaudianViews(
@@ -263,14 +287,7 @@ export default class ClaudianPlugin extends Plugin {
       this.ecosystem.subscribeTaskNotesEvents();
       const surfaceFolder = '.super-tutor/interactive-surfaces';
       const interactive = new InteractiveSurfaceRuntime(this.app, {
-        activeSession: () => {
-          const focused = this.api.getActiveSessionId();
-          if (focused) return focused;
-          const sessions = new Set(this.app.workspace.getLeavesOfType(VIEW_TYPE_CLAUDIAN)
-            .map(({ view }) => view instanceof ClaudianView ? view.getActiveTab()?.conversationId : null)
-            .filter((session): session is string => typeof session === 'string' && !!session));
-          return sessions.size === 1 ? [...sessions][0] : null;
-        },
+        activeSession: () => this.lessonSession(),
         readReply: session => this.sessionMessaging.readLastReply(session),
         sessions: async () => (await this.api.listSessions()).sessions.map(session => ({
           id: session.sessionId, title: session.title,
@@ -296,7 +313,7 @@ export default class ClaudianPlugin extends Plugin {
         },
         openLearning: () => {
           const port = this.tutorRuntime.services.learningManagement;
-          if (port) new TutorLearningModal(this.app, port, this.ecosystem).open();
+          if (port) new TutorLearningModal(this.app, port, this.ecosystem, this.lessonSender()).open();
         },
         cancel: async session => { await this.sessionMessaging.sendAsUser(session, { mode: 'interrupt' }); },
         send: async (session, text) => {
@@ -436,7 +453,7 @@ export default class ClaudianPlugin extends Plugin {
         name: 'Open learning dashboard and mastery path',
         callback: () => {
           if (this.tutorRuntime.services.learningManagement) {
-            new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement, this.ecosystem).open();
+            new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement, this.ecosystem, this.lessonSender()).open();
           }
         },
       });
@@ -474,7 +491,7 @@ export default class ClaudianPlugin extends Plugin {
 
       this.tutorRuntime.platformOperations.registerUriHandler('dashboard', () => {
         if (this.tutorRuntime.services.learningManagement) {
-          new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement, this.ecosystem).open();
+          new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement, this.ecosystem, this.lessonSender()).open();
         }
       });
       this.tutorRuntime.platformOperations.registerUriHandler('platform', () => {

@@ -1,5 +1,10 @@
 {
   "ecosystem": {
+    "lessonAssisted": "Hints used. This attempt does not count toward independent mastery.",
+    "lessonExcerpt": "Paste a note excerpt (up to 1200 characters)",
+    "lessonStart": "Send excerpt and objective to active chat",
+    "lessonSession": "Open a chat and reopen the learning dashboard to retry.",
+    "lessonProgress": "Mastery {score} · Next: {action} {objective}",
     "confirmTitle": "Obsidian integration request",
     "confirmTarget": "{action} {path} (chat {session})",
     "deny": "Decline",

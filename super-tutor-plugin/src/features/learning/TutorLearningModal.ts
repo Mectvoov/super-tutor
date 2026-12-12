@@ -4,6 +4,8 @@ import type { CurriculumDraft } from '@/core/learning/CurriculumModels';
 import type { Sm2Rating } from '@/core/review/Sm2Scheduler';
 import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
 import type { EcosystemIntegration } from '@/features/ecosystem/EcosystemIntegration';
+import { lessonRequest } from '@/features/interactive/lessonEvidence';
+import { t } from '@/i18n/i18n';
 
 /**
  * Obsidian-native Learning Dashboard Modal:
@@ -22,6 +24,7 @@ export class TutorLearningModal extends Modal {
     app: App,
     private readonly port: TutorLearningManagementPort,
     private readonly ecosystem?: EcosystemIntegration,
+    private readonly sendLesson?: (prompt: string) => Promise<void>,
   ) {
     super(app);
   }
@@ -140,6 +143,28 @@ export class TutorLearningModal extends Modal {
       // 3. Interactive Tutor Session & Question Card Controls
       contentEl.createEl('h3', { text: 'Interactive tutor session' });
       const tutorRow = contentEl.createDiv();
+      const topic = topics.find(item => item.id === topicId);
+      const sendLesson = this.sendLesson;
+      if (topic && decision.objective && sendLesson) {
+        const excerpt = tutorRow.createEl('textarea', {
+          attr: { placeholder: t('ecosystem.lessonExcerpt'), 'aria-label': t('ecosystem.lessonExcerpt'), maxlength: '1200' },
+        });
+        const start = tutorRow.createEl('button', { text: t('ecosystem.lessonStart'), attr: { type: 'button' } });
+        start.disabled = true;
+        excerpt.oninput = () => { start.disabled = !excerpt.value.trim(); };
+        start.onclick = async () => {
+          start.disabled = true;
+          excerpt.readOnly = true;
+          try {
+            await sendLesson(lessonRequest(topic, decision, excerpt.value));
+            if (start.isConnected) this.close();
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : String(error));
+            start.disabled = false;
+            excerpt.readOnly = false;
+          }
+        };
+      }
       const msgInput = tutorRow.createEl('input', {
         attr: { type: 'text', placeholder: 'Optional learner question or reply' },
       });

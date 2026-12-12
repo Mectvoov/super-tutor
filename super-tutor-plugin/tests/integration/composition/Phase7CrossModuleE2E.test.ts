@@ -8,6 +8,7 @@ import { createTutorRuntimeComposition } from '@/composition/TutorRuntimeComposi
 import { ModuleRegistry } from '@/core/modules/ModuleRegistry';
 import type { ProviderHost } from '@/core/providers/ProviderHost';
 import { VaultFileAdapter } from '@/core/storage/VaultFileAdapter';
+import { lessonEvidence, lessonRequest } from '@/features/interactive/lessonEvidence';
 
 const tmpDirs: string[] = [];
 
@@ -116,12 +117,25 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
     await lm.runInteractiveTutorStep({ topicId: topic.id, learnerMessage: '2x' });
 
     const objectiveId = topic.modules[0].objectives[0].id;
+    const lesson = lessonRequest(topic, lm.getNextObjective(topic.id), 'Power rule derivative of x^2 is 2x.');
+    expect(lesson).toContain(topic.id);
+    expect(lesson).toContain('Power rule derivative');
+    expect(lesson).toContain('simulation');
+    expect(lesson).toContain('quiz');
     const firstSurface = await lm.generateSurfaceQuestion!(topic.id, objectiveId, surfaceSignal);
     const secondSurface = await lm.generateSurfaceQuestion!(topic.id, objectiveId, surfaceSignal);
     expect(firstSurface.interactionId).not.toBe(secondSurface.interactionId);
     const surfaceVerdict = await lm.submitSurfaceQuestion!(firstSurface, '2x', 1, surfaceSignal);
     expect(surfaceVerdict.attemptId).toBeDefined();
     expect(surfaceVerdict.mastery).not.toBeNull();
+    const progress = { card: firstSurface, answer: '2x', hintsUsed: 1 };
+    expect(lessonEvidence(progress, lm)).toEqual({ hintsUsed: 1 });
+    const evidence = lessonEvidence({ ...progress, feedback: 'correct', attemptId: surfaceVerdict.attemptId }, lm);
+    expect(evidence).toMatchObject({
+      answer: '2x', prompt: firstSurface.prompt, hintsUsed: 1, assisted: true,
+      mastery: surfaceVerdict.mastery?.score, action: lm.getNextObjective(topic.id).action,
+    });
+    expect(evidence).not.toHaveProperty('referenceAnswer');
     const duplicate = await lm.submitSurfaceQuestion!(firstSurface, '0', 0, surfaceSignal);
     expect(duplicate.attemptId).toBe(surfaceVerdict.attemptId);
     expect(duplicate.finalResult).toBe('correct');

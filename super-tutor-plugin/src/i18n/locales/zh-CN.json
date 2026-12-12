@@ -1,5 +1,10 @@
 {
   "ecosystem": {
+    "lessonAssisted": "本次使用了提示，不计入独立掌握度。",
+    "lessonExcerpt": "粘贴笔记摘录（最多 1200 字）",
+    "lessonStart": "将摘录与目标发送到当前对话",
+    "lessonSession": "请打开对话后重新进入学习面板再试。",
+    "lessonProgress": "掌握度 {score} · 下一步 {action} {objective}",
     "confirmTitle": "Obsidian 联动授权",
     "confirmTarget": "{action} {path}（对话 {session}）",
     "deny": "拒绝",

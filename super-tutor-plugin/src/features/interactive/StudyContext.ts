@@ -74,7 +74,7 @@ export class StudyContext {
     };
   }
 
-  async capture(file: TFile): Promise<EvidenceRef> {
+  async capture(file: TFile, range?: { start: number; text: string }): Promise<EvidenceRef> {
     const path = file.path;
     let excerpt: string;
     let contentDigest: string;
@@ -99,8 +99,8 @@ export class StudyContext {
       const text = await this.app.vault.read(file);
       const editor = this.app.workspace.getLeavesOfType('markdown').map(leaf => leaf.view)
         .find((view): view is MarkdownView => view instanceof MarkdownView && view.file?.path === path && view.editor.somethingSelected())?.editor;
-      const offset = editor ? editor.posToOffset(editor.getCursor('from')) : 0;
-      excerpt = (editor?.getSelection() ?? text).slice(0, 1200);
+      const offset = range?.start ?? (editor ? editor.posToOffset(editor.getCursor('from')) : 0);
+      excerpt = (range?.text ?? editor?.getSelection() ?? text).slice(0, 1200);
       if (text.slice(offset, offset + excerpt.length) !== excerpt) throw new Error(t('study.invalidSource'));
       contentDigest = await computeContentDigestHex(text);
       ({ heading, line } = markdownLocation(text, offset));

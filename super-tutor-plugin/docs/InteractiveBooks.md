@@ -17,3 +17,5 @@ BookRegistry maps each type to a controller. Six guided types lack matching case
 4.2 adds a native reader for stored books and Markdown headings, with search, bookmarks and notes. Registry and shell regressions passed (23). Direct reader checks pending.
 
 4.3 adds 19 disclosure and controller routes. 40 registry and DOM cases passed. Surface mounts are spies in DOM tests. Only validated SurfaceProtocol payloads execute. Video and image paths are vault-local.
+
+4.4 adds range verification, nine tutor intents and append-only approval. 42 regression cases passed. Generated content is personal and the original remains unchanged.

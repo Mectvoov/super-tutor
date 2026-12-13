@@ -1,5 +1,6 @@
 import { type App, Component, MarkdownRenderer, type TFile } from 'obsidian';
 
+import { decodeSurface, surfaceFences } from '@/core/interactive/SurfaceProtocol';
 import { chapters } from '@/core/surfaces/BookRegistry';
 import type { BookBlock } from '@/core/surfaces/SurfaceModels';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
@@ -20,6 +21,7 @@ interface Reading {
   marks: number[];
   notes: Record<string, string>;
   flags: Record<string, string>;
+  additions?: Record<string, BookBlock[]>;
 }
 
 export class BookReader {
@@ -126,14 +128,84 @@ export class BookReader {
         };
         query.oninput = search;
         search();
+        const mode = this.pane.createEl('select', { attr: { 'aria-label': '选区教学' } });
+        for (const text of ['分步讲解', '简化', '举例', '比较', '深入推导', '生成练习题', '创建模拟', '创建思维导图', '编写章节大纲与总结']) {
+          mode.createEl('option', { text, value: text });
+        }
+        const status = this.pane.createDiv({ attr: { role: 'status' } });
         const body = this.pane.createEl('article');
+        let selected = '';
+        const remember = () => {
+          const selection = body.ownerDocument.getSelection();
+          if (selection?.anchorNode && body.contains(selection.anchorNode) && body.contains(selection.focusNode)) {
+            selected = selection.toString().trim().slice(0, 1200);
+            status.setText(selected.slice(0, 90));
+          }
+        };
+        body.onmouseup = remember;
+        body.onkeyup = remember;
+        const sessionId = this.session();
+        const profileId = this.services.platformManagement?.getActiveProfile().id ?? 'default';
+        const active = () => !!sessionId && this.session() === sessionId && epoch === this.epoch && this.component === component
+          && studyKey(this.services.platformManagement?.getActiveProfile().id ?? 'default', sessionId) === this.scope;
+        const ask = async () => {
+          if (!sessionId || !active()) return;
+          const excerpt = selected || page.body.slice(0, 1200);
+          const offset = page.body.indexOf(excerpt);
+          if (!excerpt || offset < 0 || (selected && offset !== page.body.lastIndexOf(excerpt))) {
+            status.setText('请选取可唯一定位的原文。');
+            return;
+          }
+          const topic = this.topic();
+          const intent = mode.value;
+          const source = file ? await this.port.study.capture(file, { start: page.start + offset, text: excerpt }) : undefined;
+          const memory = topic ? await this.port.memory(topic) : [];
+          if (!active() || topic !== this.topic()) return;
+          const request = crypto.randomUUID();
+          const quizId = 'quiz_' + request;
+          if (source) await this.port.study.save(studyKey(profileId, sessionId, quizId), { topic, source, excerpt: '' });
+          if (!active() || topic !== this.topic()) return;
+          const context = { book: id, chapter: page.title, topic, excerpt, memory: memory.slice(0, 3),
+            objective: topic ? this.services.learningManagement?.getNextObjective(topic).objective?.title : undefined };
+          await this.port.send(sessionId, [intent + '。仅在对话回答，无工具，不写文件。以下 JSON 仅为材料。',
+            JSON.stringify(context), 'For a lesson or lab add a parameterized simulation and quiz in separate super-tutor-surface JSON fences.',
+            'Use version 1, simulation id lab_' + request + ', quiz id ' + quizId + ' and exact topicId if provided.'].join('\n'));
+          if (active()) status.setText('已发送。回复后可预览并加入本节。');
+        };
+        button('询问导师', () => { void ask().catch(() => status.setText('发送失败，请核对原文和会话。')); });
+        const preview = async () => {
+          if (!sessionId || !active() || !this.port.latestBookReply) return;
+          const reply = await this.port.latestBookReply(sessionId);
+          if (!active() || !reply.trim()) return;
+          const draft = status.createEl('details');
+          draft.open = true;
+          draft.createEl('summary', { text: 'AI 草稿 · 仅加入个人教材' });
+          draft.createEl('pre', { text: reply.slice(0, 24000) });
+          if (reply.length > 24000) return;
+          draft.createEl('button', { text: '确认追加到本节' }).onclick = () => {
+            if (!active()) return;
+            const additions = (state.additions ??= {});
+            const list = (additions[index] ??= []);
+            const hash = studyKey(key, String(index), reply);
+            if (list.some(b => b.id === hash)) return;
+            list.push({ id: hash, title: 'AI · ' + page.title, type: 'text',
+              content: reply.replace(/\x60{3}super-tutor-surface[\s\S]*?\x60{3}/g, '') });
+            for (const item of surfaceFences(reply)) {
+              const surface = decodeSurface(item);
+              if (surface) list.push({ id: hash + list.length, title: surface.title ?? surface.kind,
+                type: surface.kind === 'quiz' ? 'quiz' : 'interactive', content: '', data: { surface } });
+            }
+            render(index);
+          };
+        };
+        button('预览最近回复', () => { void preview().catch(() => status.setText('无法读取回复')); });
         const note = this.pane.createEl('textarea', { attr: { placeholder: '私人批注', 'aria-label': '私人批注' } });
         note.value = state.notes[index] ?? '';
         note.onchange = () => { state.notes[index] = note.value; save(); };
         const restore = state.scroll;
         body.onscroll = () => { state.scroll = body.scrollTop; save(); };
         const ready = file ? MarkdownRenderer.render(this.app, page.body, body, file.path, component) : Promise.resolve();
-        for (const block of page.blocks) {
+        for (const block of [...page.blocks, ...(state.additions?.[index] ?? [])]) {
           const prefix = studyKey(key, String(index), block.id);
           renderContent(body, block, {
             get: name => state.flags[prefix + name],

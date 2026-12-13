@@ -11,6 +11,7 @@ import { restoreTopic } from './learningSelection';
 import { LearningShell } from './LearningShell';
 
 export interface LearningWorkspacePort {
+  latestBookReply?(session: string): Promise<string>;
   bookRuntime?: Pick<import('@/features/interactive/InteractiveSurfaceRuntime').InteractiveSurfaceRuntime, 'mount'>;
   study: StudyContext;
   send(session: string, text: string): Promise<void>;

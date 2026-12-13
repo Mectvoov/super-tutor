@@ -385,6 +385,7 @@ export default class ClaudianPlugin extends Plugin {
         (leaf) => new ClaudianView(leaf, this.chatHost, {
           study,
           bookRuntime: interactive,
+          latestBookReply: session => this.sessionMessaging.readLastReply(session),
           send: async (session, text) => {
             const result = await this.sessionMessaging.sendAsUser(session, { text });
             if (result !== 'started' && result !== 'queued' && result !== 'steered') {

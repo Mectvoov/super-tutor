@@ -9,6 +9,7 @@ import { PartnersAndProfilesService } from '@/app/collaboration/PartnersAndProfi
 import { DocumentParserService } from '@/app/knowledge/DocumentParserService';
 import { HybridRetrievalService } from '@/app/knowledge/HybridRetrievalService';
 import { KnowledgeBaseManager } from '@/app/knowledge/KnowledgeBaseManager';
+import { KnowledgeGraphService } from '@/app/knowledge/KnowledgeGraphService';
 import {
   type ObsidianVaultPort,
   ObsidianVaultSource,
@@ -70,6 +71,7 @@ export interface TutorRuntimeComposition {
   readonly ragService: HybridRetrievalService;
   readonly sourceGrounding: SourceGroundingService;
   readonly learningEngine: LearningEngineCoordinator;
+  readonly knowledgeGraph: KnowledgeGraphService;
   readonly readingAndBooks: ReadingAndBooksService;
   readonly notebooksAndFlashcards: NotebookAndFlashcardsService;
   readonly questionsAndSolve: QuestionAndSolveService;
@@ -446,6 +448,14 @@ export async function createTutorRuntimeComposition(options: {
   );
   await learningEngine.load();
 
+  const knowledgeGraph = new KnowledgeGraphService(
+    scopedAdapter,
+    learningEngine,
+    learningPathStore,
+    tutorModelExecutor,
+  );
+  await knowledgeGraph.load();
+
   const readingAndBooks = new ReadingAndBooksService(
     scopedAdapter,
     tutorModelExecutor,
@@ -818,6 +828,7 @@ export async function createTutorRuntimeComposition(options: {
     await stateStore.load();
     await knowledgeBases.load();
     await learningEngine.load();
+    await knowledgeGraph.reload();
     await readingAndBooks.load();
     await notebooksAndFlashcards.load();
     await questionsAndSolve.load();
@@ -923,6 +934,7 @@ export async function createTutorRuntimeComposition(options: {
     learningManagement,
     surfacesManagement,
     platformManagement,
+    knowledgeGraph,
     consultSubagent: (conversationId, args, signal, turnId) => {
       if (!moduleRegistry.isModuleReady('subagent-delegation')) {
         return Promise.resolve({
@@ -1091,6 +1103,7 @@ export async function createTutorRuntimeComposition(options: {
     ragService,
     sourceGrounding,
     learningEngine,
+    knowledgeGraph,
     readingAndBooks,
     notebooksAndFlashcards,
     questionsAndSolve,

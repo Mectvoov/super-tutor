@@ -387,7 +387,7 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
         const card = visible[currentIdx];
         const progress = progressMap[card.id];
         deckEl.createDiv({
-          text: `Card ${currentIdx + 1}/${visible.length}${progress ? ` · Streak ${progress.streak} · Next interval ${progress.intervalDays}d` : ' · New'}`,
+          text: `Card ${currentIdx + 1}/${visible.length}${progress ? ` · Self-check streak ${progress.streak} (book-local · not formal SRS)` : ' · New (book-local self-check)'}`,
         });
         const face = deckEl.createDiv({ cls: 'st-book-flashcard-face' });
         face.createEl('strong', { text: card.front });
@@ -406,7 +406,7 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
           renderDeck();
         });
         if (flipped) {
-          action(bar, 'Forgotten (1d)', () => {
+          action(bar, 'Needs review', () => {
             progressMap = reviewFlashcardItem(progressMap, card.id, false);
             api.put('card_progress', JSON.stringify(progressMap));
             flipped = false;
@@ -415,7 +415,7 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
             api.put('card_flipped', '0');
             renderDeck();
           });
-          action(bar, 'Remembered (2x)', () => {
+          action(bar, 'Remembered', () => {
             progressMap = reviewFlashcardItem(progressMap, card.id, true);
             api.put('card_progress', JSON.stringify(progressMap));
             flipped = false;

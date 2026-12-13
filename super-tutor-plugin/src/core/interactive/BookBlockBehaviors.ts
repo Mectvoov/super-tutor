@@ -347,9 +347,9 @@ export function parseFlashcardProgress(raw: string | undefined): FlashcardProgre
 }
 
 /**
- * Binary-doubling flashcard self-review scheduler (isolated from MasteryEngine).
- * Remembered doubles interval (1 -> 2 -> 4 -> 8 ... capped at 128 days);
- * Forgotten resets interval to 1 day and flags card for review.
+ * Book-local flashcard self-check tracker (strictly isolated from MasteryEngine
+ * and NOT a formal SRS scheduler — formal scheduling remains exclusively in
+ * AdaptiveExponentialSrs, Sm2Scheduler, and NoteFlashcardSrs).
  */
 export function reviewFlashcardItem(
   progressMap: FlashcardProgressMap,

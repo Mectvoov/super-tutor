@@ -318,3 +318,106 @@
   margin-top: 8px;
   overflow-x: auto;
 }
+
+/* Slice 5: Knowledge Graph & Collaborative Mind Map Workspace */
+.st-kg-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.st-kg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.st-kg-toolbar input,
+.st-kg-toolbar select {
+  max-width: 220px;
+}
+.st-kg-status {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  min-height: 18px;
+}
+.st-kg-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--interactive-accent);
+  background: var(--background-secondary);
+}
+.st-kg-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .st-kg-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+.st-kg-canvas-wrap {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  overflow: hidden;
+}
+.st-kg-svg {
+  width: 100%;
+  height: 420px;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.st-kg-edge {
+  stroke: var(--text-muted);
+  stroke-width: 1.75;
+}
+.st-kg-edge-prerequisite {
+  stroke: var(--interactive-accent);
+  stroke-width: 2.25;
+}
+.st-kg-edge-label {
+  fill: var(--text-muted);
+  font-size: 10px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.st-kg-node {
+  cursor: pointer;
+}
+.st-kg-node rect {
+  fill: var(--background-primary);
+  stroke: var(--background-modifier-border);
+  stroke-width: 1.5;
+}
+.st-kg-node.is-selected rect {
+  stroke: var(--interactive-accent);
+  stroke-width: 2.5;
+}
+.st-kg-node.is-dimmed {
+  opacity: 0.3;
+}
+.st-kg-node text {
+  fill: var(--text-normal);
+  font-size: 12px;
+  pointer-events: none;
+}
+.st-kg-node:focus-visible rect {
+  stroke: var(--interactive-accent);
+  stroke-width: 3;
+}
+.st-kg-detail {
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.st-kg-detail input,
+.st-kg-detail textarea {
+  width: 100%;
+}

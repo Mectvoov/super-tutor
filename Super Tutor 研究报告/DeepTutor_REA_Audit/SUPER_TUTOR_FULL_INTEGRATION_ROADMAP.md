@@ -186,4 +186,9 @@ flowchart TD
   - Live Obsidian `BookReader` UI acceptance across all **19/19 Interactive Book Blocks** (0 invalid blocks, cross-chapter state persistence restored, `dev:errors` clean).
   - Complete live learning-loop acceptance with real Vault note (`项目管理.md`) and real AI Provider (`openai-codex/gpt-6.2-sol`), verifying curriculum → question card → wrong/assisted/independent grading → L1 Memory ULID traces (`2026-12-13.jsonl`) → Mastery & Next-Objective adaptation (`teach -> complete`).
   - Hardened Dark/Light theme CSS (`learning-shell.css`, `interactive-surfaces.css`), flex action bars, active ARIA/focus states, `progress_dashboard` live auto-refresh on `st-assessed`, and `createCurriculumDraft` null-content guard. Independent review (`tokless-reviewer`) PASS (0 blockers). See `SLICE_4_7_1_UX_ACCEPTANCE_REPORT.md`.
-- **Next Gate**: User review of Slice 4.7.1 acceptance report before deciding to enter Phase 9 consolidation.
+- **Slice 5 — Knowledge Graph & Interactive Mind Maps**:
+  - Unified `KnowledgeGraphModels.ts` engine (4 node kinds, 6 relation types, prerequisite DAG acyclicity vs cycle-allowed general relations, duplicate detection/merge, optimistic-concurrency collaborative AI patch engine preserving user edits, undo/redo, Canvas/Excalidraw op projection).
+  - Profile-scoped `KnowledgeGraphService.ts` (AI draft preview/approval, `ai_inferred` provenance enforcement, collaborative AI branch expansion/gap-filling, read-only live `MasteryEngine` overlay, `reloadProfileScopedStores()` isolation) + interactive SVG `KnowledgeGraphModal.ts` (zoom/pan/drag/keyboard, relation filters, prerequisite tracing, Canvas & Excalidraw export with authority/revision tracking).
+  - Section 9 SRS consistency audit: explicitly labeled book-local flashcard self-check separately from the 3 formal SRS engines.
+  - Independent review (`tokless-reviewer`) PASS, 20/20 Vitest + TypeScript + ESLint + 35/35 Architecture Boundaries + live Obsidian desktop acceptance (A–J) verified. See `SLICE_5_KNOWLEDGE_GRAPH_ACCEPTANCE_REPORT.md`.
+- **Next Gate**: User review of Slice 5 acceptance report before starting Slice 6.

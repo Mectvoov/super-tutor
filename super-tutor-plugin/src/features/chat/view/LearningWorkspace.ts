@@ -3,6 +3,7 @@ import type { App, TFile } from 'obsidian';
 import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
 import type { InteractiveSurfaceRuntime } from '@/features/interactive/InteractiveSurfaceRuntime';
+import { KnowledgeGraphModal } from '@/features/interactive/KnowledgeGraphModal';
 import { lessonRequest } from '@/features/interactive/lessonEvidence';
 import { type StudyContext, studyKey } from '@/features/interactive/StudyContext';
 import { t } from '@/i18n/i18n';
@@ -76,6 +77,19 @@ export class LearningWorkspace {
     };
     this.outline = materials.createDiv();
     materials.createEl('button', { text: t('study.manage'), attr: { type: 'button' } }).onclick = () => port.dashboard();
+    if (services.knowledgeGraph) {
+      materials.createEl('button', { text: 'Knowledge graph & mind map', attr: { type: 'button' } }).onclick = () => {
+        new KnowledgeGraphModal(app, services, {
+          activeTopicId: this.topicId || undefined,
+          sessionId: this.session(),
+          onSendToTutor: async (prompt: string) => {
+            const sid = this.session();
+            if (sid) await port.send(sid, prompt);
+          },
+          onOpenLearningDashboard: () => port.dashboard(),
+        }).open();
+      };
+    }
     label(t('study.material'));
     this.search = materials.createEl('input', { attr: { type: 'search', placeholder: t('study.search'), 'aria-label': t('study.search') } });
     this.files = materials.createDiv({ cls: 'st-study-files' });

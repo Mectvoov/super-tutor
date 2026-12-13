@@ -61,6 +61,7 @@ import type { LearningTaskLink } from './features/ecosystem/TaskNotesIntegration
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
 import { InteractiveSurfaceRuntime, InteractiveSurfaceView, SURFACE_VIEW } from './features/interactive/InteractiveSurfaceRuntime';
+import { KnowledgeGraphModal } from './features/interactive/KnowledgeGraphModal';
 import { StudyContext } from './features/interactive/StudyContext';
 import { TutorKnowledgeModal } from './features/knowledge/TutorKnowledgeModal';
 import { TutorLearningModal } from './features/learning/TutorLearningModal';
@@ -483,6 +484,20 @@ export default class ClaudianPlugin extends Plugin {
           if (this.tutorRuntime.services.knowledgeManagement) {
             new TutorKnowledgeModal(this.app, this.tutorRuntime.services.knowledgeManagement).open();
           }
+        },
+      });
+
+      this.addCommand({
+        id: 'open-knowledge-graph',
+        name: 'Open knowledge graph and collaborative mind maps',
+        callback: () => {
+          new KnowledgeGraphModal(this.app, this.tutorRuntime.services, {
+            onOpenLearningDashboard: () => {
+              if (this.tutorRuntime.services.learningManagement) {
+                new TutorLearningModal(this.app, this.tutorRuntime.services.learningManagement, this.ecosystem, this.lessonSender()).open();
+              }
+            },
+          }).open();
         },
       });
 

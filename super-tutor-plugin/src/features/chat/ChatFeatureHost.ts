@@ -15,6 +15,7 @@ import type {
   KnowledgeBaseType,
   ParserEngineStatus,
 } from '@/core/knowledge/KnowledgeBaseTypes';
+import type { TutorKnowledgeGraphPort } from '@/core/knowledge/KnowledgeGraphModels';
 import type { KnowledgeScopePolicy } from '@/core/knowledge/ScopePolicy';
 import type {
   CurriculumDraft,
@@ -514,6 +515,7 @@ export interface TutorRuntimeServices {
   readonly learningManagement?: TutorLearningManagementPort;
   readonly surfacesManagement?: TutorSurfacesManagementPort;
   readonly platformManagement?: TutorPlatformManagementPort;
+  readonly knowledgeGraph?: TutorKnowledgeGraphPort;
   consultSubagent(
     conversationId: string,
     args: SessionToolConsultSubagentArgs,

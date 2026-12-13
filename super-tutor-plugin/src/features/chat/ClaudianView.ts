@@ -796,8 +796,12 @@ export class ClaudianView extends ItemView implements ZenModeSource {
   }
 
   /** Tab membership, activity, or attention changed: session status, not the sessions listed. */
+  suspendLearning(): void {
+    this.learning?.suspend();
+  }
+
   refreshLearning(): void {
-    this.learning?.refresh();
+    this.learning?.resume();
   }
 
   private notifyConversationNavigationChanged(): void {

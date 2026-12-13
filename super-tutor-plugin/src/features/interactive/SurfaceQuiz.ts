@@ -1,8 +1,10 @@
 import type { QuizProgress, SurfaceAction, SurfaceDescription, SurfaceState } from '@/core/interactive/SurfaceProtocol';
+import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
 import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
 import { t } from '@/i18n/i18n';
 
 import { lessonEvidence } from './lessonEvidence';
+import { isStudySource, type StudyContext } from './StudyContext';
 
 export function mountQuiz(
   panel: HTMLElement,
@@ -12,6 +14,8 @@ export function mountQuiz(
   dispatch: (action: SurfaceAction) => void,
   canAct: () => boolean,
   openLearning: () => void,
+  study?: StudyContext,
+  source?: (topic: string) => Promise<EvidenceRef | undefined>,
 ): () => void {
   if (!learning) {
     panel.createEl('p', { text: 'Learning management is unavailable.' });
@@ -67,6 +71,10 @@ export function mountQuiz(
     if (!state) return;
     const { card } = state;
     content.createEl('p', { text: card.prompt });
+    if (study && isStudySource(card.evidence)) {
+      void study.citation(content, card.evidence);
+      if (state.feedback && card.sourceQuote) content.createEl('blockquote', { text: card.sourceQuote });
+    } else content.createEl('small', { text: t('study.unbound') });
     const form = content.createEl('form');
     const hints = card.hints?.length ? card.hints : surface.hints ?? [];
     let readAnswer: () => string;
@@ -157,7 +165,9 @@ export function mountQuiz(
     if (topicId) {
       const objective = learning.getNextObjective(topicId).objective;
       if (!objective) { status.setText('This learning path has no pending objective.'); return; }
-      card = await learning.generateSurfaceQuestion?.(topicId, objective.id, signal);
+      const evidence = await source?.(topicId);
+      if (signal.aborted || !canAct()) return;
+      card = await learning.generateSurfaceQuestion?.(topicId, objective.id, signal, evidence);
     } else {
       card = await learning.generateTemporaryQuestion?.(subject, signal);
     }

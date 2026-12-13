@@ -3,6 +3,7 @@ import type {
   AssessmentVerdictResult,
   ErrorCategory,
 } from '@/core/assessment/DeterministicGrader';
+import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
 import { computeContentDigestHex } from '@/core/knowledge/ScopePolicy';
 import type { VisualTaskType } from '@/core/learning/CurriculumModels';
 import type { MasteryAttemptSample } from '@/core/learning/MasteryEngine';
@@ -10,6 +11,8 @@ import type { MasteryAttemptSample } from '@/core/learning/MasteryEngine';
 export type AssessmentSurfaceSource = 'mastery_path' | 'practice' | 'reading' | 'flashcard';
 
 export interface LearningEvidenceRecord {
+  readonly material?: EvidenceRef;
+  readonly questionId?: string;
   readonly evidenceId: string;
   readonly topicId: string;
   readonly kpId: string;
@@ -20,6 +23,7 @@ export interface LearningEvidenceRecord {
 }
 
 export interface QuizAttemptRecord {
+  readonly sourceRef?: string;
   readonly attemptId: string;
   readonly topicId: string;
   readonly kpId: string;
@@ -95,14 +99,15 @@ export class AssessmentLedger {
   }
 
   async load(): Promise<void> {
+    this.attempts.clear();
+    this.evidence.length = 0;
+    this.errors.clear();
+    this.questionBank.clear();
     const path = `${this.root}/ledger.json`;
     if (!(await this.adapter.exists(path))) return;
     try {
       const parsed = JSON.parse(await this.adapter.read(path)) as PersistedLedgerSnapshot;
-      this.attempts.clear();
-      this.evidence.length = 0;
-      this.errors.clear();
-      this.questionBank.clear();
+
       for (const a of parsed.attempts ?? []) this.attempts.set(a.attemptId, a);
       for (const e of parsed.evidence ?? []) this.evidence.push(e);
       for (const err of parsed.errors ?? []) this.errors.set(err.errorId, err);
@@ -118,6 +123,7 @@ export class AssessmentLedger {
    * `LearningEvidence`.
    */
   async recordAttempt(input: {
+    readonly material?: EvidenceRef;
     readonly attemptId?: string;
     readonly topicId: string;
     readonly kpId: string;
@@ -149,6 +155,7 @@ export class AssessmentLedger {
 
     const independent = input.independent ?? input.hintsUsed === 0;
     const attempt: QuizAttemptRecord = {
+      ...(input.sourceRef ? { sourceRef: input.sourceRef } : {}),
       attemptId,
       topicId: input.topicId,
       kpId: input.kpId,
@@ -172,6 +179,7 @@ export class AssessmentLedger {
     if (input.result !== 'ungraded') {
       const quality = input.result === 'partial' ? 0.5 : input.isCorrect ? 1.0 : 0.0;
       this.evidence.push({
+        ...(input.material ? { material: input.material, questionId: input.questionId } : {}),
         evidenceId: `ev_${attemptId}`,
         topicId: input.topicId,
         kpId: input.kpId,

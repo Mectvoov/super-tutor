@@ -13,6 +13,7 @@ import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHos
 import { t } from '@/i18n/i18n';
 
 import { lessonEvidence } from './lessonEvidence';
+import { type StudyContext, studyKey } from './StudyContext';
 import { mountBoard } from './SurfaceBoard';
 import { mountQuiz } from './SurfaceQuiz';
 import { mountSimulation } from './SurfaceSimulation';
@@ -31,6 +32,8 @@ function decodeSurfaceInput(value: unknown): SurfaceInput | null {
 }
 
 interface SurfaceHost {
+  study?: StudyContext;
+  errorFor?(topic: string, attempt?: string): string | undefined;
   activeSession(): string | null;
   activeProfile(): string;
   learning(): TutorLearningManagementPort | undefined;
@@ -343,7 +346,23 @@ export class InteractiveSurfaceRuntime {
         return;
       }
       const input: SurfaceInput = { surface, owner };
-      dispose = this.mount(el, input, component, true);
+      let release = this.mount(el, input, component, true);
+      let away = false;
+      const restore = (profile: string) => {
+        if (profile !== owner.profile) {
+          away = true;
+        } else if (away) {
+          away = false;
+          release();
+          el.empty();
+          release = this.mount(el, input, component, true);
+        }
+      };
+      this.#profileViews.add(restore);
+      dispose = () => {
+        this.#profileViews.delete(restore);
+        release();
+      };
     };
     return new class extends MarkdownRenderChild {
       onload(): void {
@@ -366,6 +385,7 @@ export class InteractiveSurfaceRuntime {
   mount(container: HTMLElement, input: SurfaceInput, component: Component, inline = false): () => void {
     const { surface, owner } = input;
     const panel = container.createDiv({ cls: 'super-tutor-interactive-surface' });
+    panel.dataset.studyId = surface.id;
     const heading = panel.createEl('h4', { text: surface.title || ({ descent: 'Gradient descent', quiz: 'Interactive quiz', whiteboard: 'Whiteboard', mermaid: 'Diagram', chart: 'Interactive chart', simulation: 'Simulation' }[surface.kind]) });
     const status = panel.createDiv({ attr: { role: 'status', 'aria-live': 'polite' } });
     if (owner.profile !== this.host.activeProfile()) {
@@ -442,7 +462,14 @@ export class InteractiveSurfaceRuntime {
           cleanup = simulation.destroy;
         } else if (next.kind === 'quiz' && state.kind === 'quiz') {
           cleanup = mountQuiz(content, next, this.host.learning(), state, dispatch,
-            () => owner.profile === this.host.activeProfile(), () => this.host.openLearning());
+            () => owner.profile === this.host.activeProfile(), () => this.host.openLearning(), this.host.study, async topic => {
+              const study = this.host.study;
+              if (!study || !owner.session) return;
+              const sent = await study.load(studyKey(owner.profile, owner.session, next.id));
+              if (!sent?.source || sent.topic !== topic) return;
+              if (await study.status(sent.source) !== 'valid') throw new Error(t('study.invalidSource'));
+              return sent.source;
+            });
         } else if (next.kind === 'whiteboard' && state.kind === 'whiteboard') {
           refresh = mountBoard(content, state, dispatch);
         } else if (next.kind === 'mermaid') {
@@ -452,6 +479,7 @@ export class InteractiveSurfaceRuntime {
       };
       update(entry.state);
       entry.subscribers.add(update);
+      panel.dispatchEvent(new Event('st-ready', { bubbles: true }));
       const actions = panel.createDiv({ cls: 'super-tutor-surface-actions' });
       if (inline) {
         if (container.closest('.st-learning-chat')) {
@@ -497,16 +525,28 @@ export class InteractiveSurfaceRuntime {
           }))
           : next.kind === 'descent' && current.kind === 'descent'
             ? descentPoints(next.rate, current.start ?? 4, 4) : undefined;
-        const experiments = next.kind === 'quiz' && next.progress?.feedback
+        const experiments = owner.session
           ? Array.from(this.#states.values())
             .filter(item => item.owner.profile === owner.profile && item.owner.session === owner.session
               && item.owner.message === owner.message && item.owners > 0)
             .flatMap(item => item.state.kind === 'simulation' || item.state.kind === 'chart'
-              ? [{ id: item.surface.id, values: item.state.values }] : [])
+              ? [{ id: item.surface.id, values: item.state.values,
+                results: item.surface.kind === 'simulation' || item.surface.kind === 'chart'
+                  ? simulate(item.surface.simulation, item.state.values).series.map(series => ({ label: series.label, final: series.values.at(-1) })) : [] }] : [])
             .slice(0, 4)
           : [];
         const event = {
           ...(experiments.length ? { experiments } : {}),
+          peers: Array.from(this.#states.values()).filter(item => item.owner.profile === owner.profile
+            && item.owner.session === owner.session && item.owner.message === owner.message && item.owners > 0)
+            .slice(0, 8).map(item => {
+              const peer = item.state;
+              if (peer.kind === 'whiteboard') return { id: item.surface.id, nodes: peer.drawing.nodes, links: peer.drawing.links, strokes: peer.drawing.strokes.length };
+              if (peer.kind !== 'quiz' || !peer.progress?.feedback) return undefined;
+              return { id: item.surface.id, ...lessonEvidence(peer.progress, this.host.learning()),
+                source: peer.progress.card.evidence?.obsidianLinkText,
+                error: this.host.errorFor?.(peer.progress.card.topicId, peer.progress.attemptId) };
+            }).filter(Boolean),
           version: 1, eventId, session: owner.session, componentId: entry.surface.id, revision: entry.revision,
           action: 'continue', surface: entry.surface, ...(results ? { results } : {}),
           state: next.kind === 'quiz' ? lessonEvidence(next.progress, this.host.learning())

@@ -341,6 +341,7 @@ export async function createTutorRuntimeComposition(options: {
   readonly vaultConfigDir?: string;
   readonly fileExists?: (path: string) => boolean;
   readonly tutorModelExecutor?: TutorModelExecutor;
+  readonly onLearnerProfileChanging?: () => void;
   readonly onLearnerProfileChanged?: (profileId: string) => void;
 }): Promise<TutorRuntimeComposition> {
   const baseAdapter = options.storage.getAdapter();
@@ -737,8 +738,8 @@ export async function createTutorRuntimeComposition(options: {
       }
       return learningEngine.generateAndPresentQuestionCard(input);
     },
-    generateSurfaceQuestion: (topicId, kpId, signal) => moduleRegistry.isModuleReady('learning-engine')
-      ? learningEngine.generateAndPresentQuestionCard({ topicId, kpId, signal, detached: true })
+    generateSurfaceQuestion: (topicId, kpId, signal, evidence) => moduleRegistry.isModuleReady('learning-engine')
+      ? learningEngine.generateAndPresentQuestionCard({ topicId, kpId, signal, detached: true, evidence, sourceText: evidence?.excerpt })
       : Promise.reject(new Error('The learning module is disabled.')),
     generateTemporaryQuestion: (subject, signal) => moduleRegistry.isModuleReady('learning-engine')
       ? learningEngine.generateTemporaryQuestion(subject, signal)
@@ -865,8 +866,9 @@ export async function createTutorRuntimeComposition(options: {
     switchLearnerProfile: async (profileId) => {
       const switched = await partnersAndProfiles.switchLearnerProfile(profileId);
       activeProfileId = switched.id;
-      options.onLearnerProfileChanged?.(activeProfileId);
+      options.onLearnerProfileChanging?.();
       await reloadProfileScopedStores();
+      options.onLearnerProfileChanged?.(activeProfileId);
       return switched;
     },
     listPartners: () => partnersAndProfiles.listPartners(),

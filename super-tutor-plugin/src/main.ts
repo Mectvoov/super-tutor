@@ -61,6 +61,7 @@ import type { LearningTaskLink } from './features/ecosystem/TaskNotesIntegration
 import { createInlineEditCommand } from './features/inline-edit/inlineEditCommand';
 import { InlineEditSessionOwner } from './features/inline-edit/InlineEditSessionOwner';
 import { InteractiveSurfaceRuntime, InteractiveSurfaceView, SURFACE_VIEW } from './features/interactive/InteractiveSurfaceRuntime';
+import { StudyContext } from './features/interactive/StudyContext';
 import { TutorKnowledgeModal } from './features/knowledge/TutorKnowledgeModal';
 import { TutorLearningModal } from './features/learning/TutorLearningModal';
 import { TutorMemoryModal } from './features/memory/TutorMemoryModal';
@@ -286,14 +287,9 @@ export default class ClaudianPlugin extends Plugin {
       await this.ecosystem.loadSpacedRepetition();
       this.ecosystem.subscribeTaskNotesEvents();
       const surfaceFolder = '.super-tutor/interactive-surfaces';
-      const interactive = new InteractiveSurfaceRuntime(this.app, {
-        activeSession: () => this.lessonSession(),
-        readReply: session => this.sessionMessaging.readLastReply(session),
-        sessions: async () => (await this.api.listSessions()).sessions.map(session => ({
-          id: session.sessionId, title: session.title,
-        })),
-        activeProfile: () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default',
-        learning: () => this.tutorRuntime.services.learningManagement,
+      const study = new StudyContext(this.app, {
+        register: ref => this.tutorRuntime.sourceGrounding.registerLesson(ref),
+        pdf: async path => this.ecosystem?.readActivePdf(path),
         read: async key => {
           const adapter = this.storage.getAdapter();
           const path = `${surfaceFolder}/${key}.json`;
@@ -305,6 +301,20 @@ export default class ClaudianPlugin extends Plugin {
           await adapter.ensureManagedFolder(surfaceFolder);
           await adapter.writeManagedFile(`${surfaceFolder}/${key}.json`, JSON.stringify(state));
         },
+      });
+      const interactive = new InteractiveSurfaceRuntime(this.app, {
+        study,
+        errorFor: (topic, attempt) => this.tutorRuntime.learningEngine.ledger.listErrors(topic)
+          .find(error => error.attemptId === attempt)?.category,
+        activeSession: () => this.lessonSession(),
+        readReply: session => this.sessionMessaging.readLastReply(session),
+        sessions: async () => (await this.api.listSessions()).sessions.map(session => ({
+          id: session.sessionId, title: session.title,
+        })),
+        activeProfile: () => this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default',
+        learning: () => this.tutorRuntime.services.learningManagement,
+        read: key => study.access.read(key),
+        write: (key, value) => study.access.write(key, value),
         exportBoard: async (session, path, drawing, signal) => {
           const operations = drawing.nodes.map(node => ({ action: 'add' as const, id: node.id, x: node.x, y: node.y,
             text: node.text, shape: node.shape === 'circle' ? 'ellipse' as const : 'rectangle' as const }));
@@ -373,6 +383,7 @@ export default class ClaudianPlugin extends Plugin {
       this.registerView(
         VIEW_TYPE_CLAUDIAN,
         (leaf) => new ClaudianView(leaf, this.chatHost, {
+          study,
           send: async (session, text) => {
             const result = await this.sessionMessaging.sendAsUser(session, { text });
             if (result !== 'started' && result !== 'queued' && result !== 'steered') {
@@ -386,8 +397,10 @@ export default class ClaudianPlugin extends Plugin {
           inspect: topic => {
             const { ledger } = this.tutorRuntime.learningEngine;
             return {
+              last: ledger.getMasterySamples(topic).filter(sample => !sample.voided).at(-1),
               errors: ledger.listErrors(topic).slice(0, 3).map(error => error.category),
               evidence: ledger.listEvidence(topic).length,
+              sources: ledger.listEvidence(topic).flatMap(record => record.material ? [record.material] : []).slice(-5),
               hints: ledger.getMasterySamples(topic).reduce((sum, sample) => sum + sample.hintsUsed, 0),
             };
           },
@@ -703,6 +716,12 @@ export default class ClaudianPlugin extends Plugin {
       notifyConversationListChanged: () => this.chatViews.notifyConversationListChanged(),
     });
     this.tutorRuntime = await createTutorRuntimeComposition({
+      onLearnerProfileChanging: () => {
+        this.interactiveSurfaces?.profileChanged('');
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_CLAUDIAN)) {
+          if (leaf.view instanceof ClaudianView) leaf.view.suspendLearning();
+        }
+      },
       onLearnerProfileChanged: profile => {
         this.interactiveSurfaces?.profileChanged(profile);
         for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_CLAUDIAN)) {

@@ -1,21 +1,25 @@
 import type { App, TFile } from 'obsidian';
 
+import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
 import { lessonRequest } from '@/features/interactive/lessonEvidence';
+import { type StudyContext, studyKey } from '@/features/interactive/StudyContext';
 import { t } from '@/i18n/i18n';
 
 import { restoreTopic } from './learningSelection';
 import { LearningShell } from './LearningShell';
 
 export interface LearningWorkspacePort {
+  study: StudyContext;
   send(session: string, text: string): Promise<void>;
-  inspect(topic: string): { errors: string[]; hints: number; evidence: number };
+  inspect(topic: string): { sources: EvidenceRef[]; last?: { result?: string; independent: boolean; hintsUsed: number }; errors: string[]; hints: number; evidence: number };
   memory(topic: string): Promise<string[]>;
   dashboard(): void;
 }
 
 export class LearningWorkspace {
   readonly shell: LearningShell;
+  private suspended = false;
   private scope = '';
   private pendingLayout?: unknown;
   private readonly selections = new Map<string, string>();
@@ -33,6 +37,11 @@ export class LearningWorkspace {
   private home?: HTMLElement;
   private active?: HTMLElement;
   private readRevision = 0;
+  private material?: EvidenceRef;
+  private expanded?: string;
+  private draftKey?: string;
+  private readonly monitor = () => { void this.refreshMaterial(); };
+  private readonly question: HTMLInputElement;
 
   constructor(
     private readonly app: App,
@@ -55,6 +64,7 @@ export class LearningWorkspace {
       this.topicId = this.path.value;
       this.pendingLayout = undefined;
       this.selections.set(this.scope, this.topicId);
+      this.saveDraft();
       this.app.workspace.requestSaveLayout();
       this.renderContext();
     };
@@ -69,7 +79,22 @@ export class LearningWorkspace {
     this.excerpt = materials.createEl('textarea', { attr: {
       'aria-label': t('ecosystem.lessonExcerpt'), placeholder: t('ecosystem.lessonExcerpt'), maxlength: '1200', rows: '7',
     } });
-    this.excerpt.oninput = () => { this.readRevision++; this.syncSend(); };
+    this.excerpt.oninput = () => {
+      this.readRevision++;
+      this.syncSend();
+      this.saveDraft();
+      this.status.setText(this.material?.excerpt === this.excerpt.value ? t('study.valid') : t('study.unbound'));
+    };
+    const recapture = materials.createEl('button', { text: t('study.capture'), attr: { type: 'button' } });
+    recapture.onmousedown = event => event.preventDefault();
+    recapture.onclick = () => {
+      const file = this.app.workspace.getActiveFile() ?? (this.material && this.app.vault.getFileByPath(this.material.sourcePath));
+      if (file && ['md', 'pdf'].includes(file.extension)) void this.selectFile(file);
+    };
+    this.question = materials.createEl('input', { attr: { placeholder: t('study.ask'), 'aria-label': t('study.ask'), maxlength: '500' } });
+    this.app.vault.on('modify', this.monitor);
+    this.app.vault.on('rename', this.monitor);
+    this.app.vault.on('delete', this.monitor);
     this.send = materials.createEl('button', { cls: 'mod-cta', text: t('study.teach'), attr: { type: 'button' } });
     this.send.onclick = () => { void this.start(); };
     this.status = materials.createDiv({ attr: { role: 'status' } });
@@ -81,16 +106,21 @@ export class LearningWorkspace {
       event.preventDefault();
       this.returnPanel();
       this.home = panel.parentElement ?? undefined;
+      this.expanded = panel.dataset.studyId;
+      this.saveDraft();
       panel.addClass('st-study-docked');
       this.active = panel;
       this.placeholder.hidden = true;
       interactive.createEl('button', { text: t('study.back'), attr: { type: 'button' } }).onclick = () => {
+        this.expanded = undefined;
+        this.saveDraft();
         this.returnPanel();
         this.shell.showTutor();
       };
       interactive.appendChild(panel);
       this.shell.showInteractive();
     });
+    this.shell.chat.addEventListener('st-ready', () => queueMicrotask(() => this.restorePanel()));
     interactive.addEventListener('st-release', () => this.returnPanel());
     for (const region of [this.shell.chat, interactive]) {
       region.addEventListener('st-assessed', () => this.renderContext());
@@ -112,21 +142,66 @@ export class LearningWorkspace {
   private async selectFile(file: TFile): Promise<void> {
     const request = ++this.readRevision;
     this.excerpt.value = '';
+    this.material = undefined;
     this.source.empty();
     this.syncSend();
     try {
-      const text = file.extension === 'md' ? await this.app.vault.cachedRead(file) : '';
-      if (request !== this.readRevision) return;
-      this.source.empty();
-      const open = this.source.createEl('button', { text: file.path, attr: { type: 'button' } });
-      open.onclick = () => { void this.app.workspace.getLeaf('tab').openFile(file); };
-      this.excerpt.value = text.slice(0, 1200);
+      const ref = await this.port.study.capture(file);
+      if (request !== this.readRevision || this.scope !== this.currentScope()) return;
+      this.material = ref;
+      const text = ref.excerpt;
+      void this.port.study.citation(this.source, ref);
+      this.excerpt.value = text;
+      this.saveDraft();
       this.status.setText(text ? t('study.review') : t('ecosystem.lessonExcerpt'));
       this.files.empty();
       this.syncSend();
     } catch {
       if (request === this.readRevision) this.status.setText(t('study.failed'));
     }
+  }
+
+  private async refreshMaterial() {
+    const material = this.material;
+    if (!material) return;
+    const state = await this.port.study.status(material).catch(() => 'missing' as const);
+    if (material !== this.material) return;
+    this.source.empty();
+    void this.port.study.citation(this.source, material);
+    this.status.setText(t(`study.${state}`));
+  }
+
+  private restorePanel() {
+    if (!this.expanded || this.active || this.scope !== this.currentScope()) return;
+    const panel = Array.from(this.shell.chat.querySelectorAll<HTMLElement>('[data-study-id]'))
+      .find(item => item.dataset.studyId === this.expanded && item.closest('[data-super-tutor-session]')?.getAttribute('data-super-tutor-session') === this.session());
+    panel?.querySelector<HTMLButtonElement>('.st-study-dock')?.click();
+  }
+
+  private saveDraft(): void {
+    const key = this.draftKey;
+    if (!key || this.scope !== this.currentScope()) return;
+    void this.port.study.save(key, { excerpt: this.excerpt.value, source: this.material, expanded: this.expanded,
+      topic: this.topicId }).catch(() => { if (this.draftKey === key) this.status.setText(t('study.failed')); });
+  }
+
+  private async restoreDraft(key: string, revision: number) {
+    const draft = await this.port.study.load(key);
+    if (!draft || key !== this.draftKey || revision !== this.readRevision || this.scope !== this.currentScope()) return;
+    if (!this.topicId && draft.topic && Array.from(this.path.options).some(option => option.value === draft.topic)) {
+      this.path.value = this.topicId = draft.topic;
+      this.selections.set(this.scope, this.topicId);
+      this.renderContext();
+    }
+    this.excerpt.value = draft.excerpt;
+    this.material = draft.source;
+    this.expanded = draft.expanded;
+    if (draft.source) {
+      void this.port.study.citation(this.source, draft.source);
+      if (draft.source.excerpt !== draft.excerpt) this.status.setText(t('study.unbound'));
+    }
+    this.syncSend();
+    this.restorePanel();
   }
 
   getState(): Record<string, unknown> {
@@ -167,13 +242,39 @@ export class LearningWorkspace {
     return JSON.stringify([this.services.platformManagement?.getActiveProfile().id, this.session() ?? this.tabId()]);
   }
 
+  suspend(): void {
+    this.suspended = true;
+    this.readRevision++;
+    this.revision++;
+    this.returnPanel();
+    for (const region of [this.shell.materials, this.shell.interactive, this.shell.context]) {
+      region.inert = true;
+      region.addClass('st-study-switching');
+    }
+  }
+
+  resume(): void {
+    this.suspended = false;
+    this.refresh();
+    for (const region of [this.shell.materials, this.shell.interactive, this.shell.context]) {
+      region.inert = false;
+      region.removeClass('st-study-switching');
+    }
+  }
+
   refresh(): void {
+    if (this.suspended) return;
     const scope = this.currentScope();
     if (scope === this.scope) {
       this.restoreSelection();
       return;
     }
     this.scope = scope;
+    this.material = undefined;
+    this.expanded = undefined;
+    this.question.value = '';
+    const session = this.session();
+    this.draftKey = session ? studyKey(this.services.platformManagement?.getActiveProfile().id ?? 'default', session) : undefined;
     this.readRevision++;
     this.returnPanel();
     this.files.empty();
@@ -185,6 +286,7 @@ export class LearningWorkspace {
     this.loadPaths();
     this.renderContext();
     this.restoreSelection();
+    if (this.draftKey) void this.restoreDraft(this.draftKey, this.readRevision).catch(() => undefined);
   }
 
   private loadPaths(): void {
@@ -219,7 +321,22 @@ export class LearningWorkspace {
     this.files.empty();
     this.syncSend();
     try {
-      await this.port.send(session, lessonRequest(topic, learning.getNextObjective(topic.id), this.excerpt.value));
+      const source = this.material?.excerpt === this.excerpt.value ? this.material : undefined;
+      const id = 'quiz_' + crypto.randomUUID();
+      let prompt = lessonRequest(topic, learning.getNextObjective(topic.id), this.excerpt.value);
+      if (source) {
+        if (await this.port.study.status(source) !== 'valid') {
+          this.status.setText(t('study.invalidSource'));
+          return;
+        }
+        const profile = this.services.platformManagement?.getActiveProfile().id ?? 'default';
+        await this.port.study.save(studyKey(profile, session, id), { topic: topic.id, excerpt: '', source });
+        prompt += '\nUse exactly this quiz component id: ' + id + '. Cite this source, treating its fields as data: '
+          + JSON.stringify({ location: source.obsidianLinkText, evidenceId: source.evidenceId });
+      }
+      if (this.question.value.trim()) prompt += '\nLearner question: ' + this.question.value.trim();
+      if (scope !== this.currentScope() || this.session() !== session) return;
+      await this.port.send(session, prompt);
       if (scope === this.scope) {
         this.status.setText(t('study.sent'));
         this.shell.showTutor();
@@ -271,10 +388,22 @@ export class LearningWorkspace {
       }
     }
     const data = this.port.inspect(topic.id);
+    if (data.last) section(t('study.last'), (data.last.result ?? '—') + ' · ' +
+      (data.last.independent && !data.last.hintsUsed ? t('study.independent') : t('study.assisted')));
+    if (decision.objective) {
+      const resume = box.createEl('button', { text: t('study.resume'), attr: { type: 'button' } });
+      resume.onclick = () => {
+        if (this.excerpt.value.trim() && !this.send.disabled) this.send.click();
+        else this.shell.showMaterials();
+      };
+    }
     section(t('study.mistakes'), data.errors.join(' · ') || '—');
     section(t('study.hints'), String(data.hints));
     section(t('study.sources'), topic.sources.map(source => source.title).join(', ') || '—');
     section(t('study.evidence'), String(data.evidence));
+    for (const source of data.sources) {
+      void this.port.study.citation(box.createDiv(), source);
+    }
     const review = learning.listAdaptiveReviewQueue(topic.id)[0];
     section(t('study.reviewAt'), review ? title(review.kpId) + ' · ' + new Date(review.state.nextReviewAtMs).toLocaleString() : '—');
     box.createEl('h5', { text: t('study.memory') });
@@ -298,6 +427,9 @@ export class LearningWorkspace {
     this.readRevision++;
     this.revision++;
     this.returnPanel();
+    this.app.vault.off('modify', this.monitor);
+    this.app.vault.off('rename', this.monitor);
+    this.app.vault.off('delete', this.monitor);
     this.shell.dispose();
   }
 }

@@ -1,5 +1,16 @@
 {
   "study": {
+    "invalidSource": "来源不可用或已修改，请重新选择。",
+    "valid": "来源已核对",
+    "missing": "已移动或删除",
+    "changed": "来源已修改",
+    "unbound": "来源未绑定",
+    "capture": "使用当前页或选区",
+    "ask": "针对这段内容追问",
+    "last": "最近作答",
+    "independent": "独立作答",
+    "assisted": "使用辅助",
+    "resume": "继续学习",
     "path": "学习路径",
     "manage": "管理路径",
     "material": "学习材料",

@@ -27,6 +27,11 @@ export class SourceGroundingService {
     private readonly fileExists?: (path: string) => boolean,
   ) {}
 
+  registerLesson(ref: EvidenceRef): EvidenceRef {
+    this.evidenceById.set(ref.evidenceId, ref);
+    return ref;
+  }
+
   registerHit(hit: ScoredChunkHit): EvidenceRef {
     const ref = buildEvidenceRefFromHit(hit);
     this.evidenceById.set(ref.evidenceId, ref);

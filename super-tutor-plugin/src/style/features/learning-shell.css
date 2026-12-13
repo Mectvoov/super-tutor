@@ -168,3 +168,4 @@
 .super-tutor-learning-shell .st-learning-interactive .super-tutor-surface-actions { flex-wrap: wrap; }
 
 .super-tutor-learning-shell .st-study-docked .st-study-dock { display: none; }
+.super-tutor-learning-shell .st-study-switching { visibility: hidden; }

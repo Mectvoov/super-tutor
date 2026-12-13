@@ -63,7 +63,9 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
 
   it('7.7 + G-12–G-15: verifies profile isolation, module enforcement, backup secret exclusion, restore recovery, and cross-module learning flow', async () => {
     const { root, adapter } = createTempAdapter();
+    const observedPaths: number[] = [];
     const createComposition = () => createTutorRuntimeComposition({
+      onLearnerProfileChanged: () => { observedPaths.push(lm.listTopics().length); },
       storage: { getAdapter: () => adapter as unknown as VaultFileAdapter },
       providerHost: createStubProviderHost(),
       tutorModelExecutor: async ({ systemPrompt }) => {
@@ -72,6 +74,7 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
             kind: 'short',
             prompt: 'What is the derivative of x^2?',
             referenceAnswer: '2x',
+            sourceQuote: 'Power rule derivative of x^2 is 2x.',
             hints: ['Use the power rule.'],
           });
         }
@@ -122,11 +125,22 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
     expect(lesson).toContain('Power rule derivative');
     expect(lesson).toContain('simulation');
     expect(lesson).toContain('quiz');
-    const firstSurface = await lm.generateSurfaceQuestion!(topic.id, objectiveId, surfaceSignal);
+    const source = comp.sourceGrounding.registerLesson({
+      kind: 'markdown_paragraph', evidenceId: 'src:lesson:calc', documentKey: 'Math/Calc.md',
+      kbId: 'obsidian-vault', sourcePath: 'Math/Calc.md', obsidianLinkText: 'Math/Calc.md#Power',
+      excerpt: 'Power rule derivative of x^2 is 2x.', contentDigest: 'test-version',
+    });
+    const firstSurface = await lm.generateSurfaceQuestion!(topic.id, objectiveId, surfaceSignal, source);
+    expect(firstSurface.evidence).toEqual(source);
     const secondSurface = await lm.generateSurfaceQuestion!(topic.id, objectiveId, surfaceSignal);
     expect(firstSurface.interactionId).not.toBe(secondSurface.interactionId);
     const surfaceVerdict = await lm.submitSurfaceQuestion!(firstSurface, '2x', 1, surfaceSignal);
     expect(surfaceVerdict.attemptId).toBeDefined();
+    expect(comp.learningEngine.ledger.listEvidence(topic.id)).toContainEqual(expect.objectContaining({
+      sourceRef: source.evidenceId, kpId: objectiveId, evidenceId: 'ev_' + surfaceVerdict.attemptId,
+      material: source, questionId: firstSurface.interactionId,
+    }));
+    expect(secondSurface.evidence).toBeUndefined();
     expect(surfaceVerdict.mastery).not.toBeNull();
     const progress = { card: firstSurface, answer: '2x', hintsUsed: 1 };
     expect(lessonEvidence(progress, lm)).toEqual({ hintsUsed: 1 });
@@ -178,6 +192,8 @@ describe('Phase 7.5 & 7.7 — Cross-Module End-to-End Integration & Platform Clo
     // 2. G-12: Real Learner Profile Isolation (switch to 'alice' -> zero leakage from 'default')
     await pm.createLearnerProfile('alice', 'Alice');
     await pm.switchLearnerProfile('alice');
+    expect(observedPaths.at(-1)).toBe(0);
+    expect(comp.learningEngine.ledger.listEvidence(topic.id)).toHaveLength(0);
     expect(pm.getActiveProfile().id).toBe('alice');
     expect(lm.listTopics()).toHaveLength(0);
     expect(pm.listTasks()).toHaveLength(0);

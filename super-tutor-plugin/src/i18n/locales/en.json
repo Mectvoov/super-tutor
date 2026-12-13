@@ -1,5 +1,16 @@
 {
   "study": {
+    "invalidSource": "Source unavailable or changed. Reselect it.",
+    "valid": "Verified source",
+    "missing": "Moved or deleted",
+    "changed": "Source changed",
+    "unbound": "No verified citation",
+    "capture": "Use current page or selection",
+    "ask": "Ask about this passage",
+    "last": "Latest attempt",
+    "independent": "Independent",
+    "assisted": "Assisted",
+    "resume": "Continue learning",
     "path": "Learning path",
     "manage": "Manage paths",
     "material": "Material",

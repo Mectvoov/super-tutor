@@ -349,7 +349,7 @@ export interface TutorLearningManagementPort {
     readonly kpId: string;
     readonly sourceText?: string;
   }): Promise<InteractiveQuestionCard>;
-  generateSurfaceQuestion?(topicId: string, kpId: string, signal: AbortSignal): Promise<InteractiveQuestionCard>;
+  generateSurfaceQuestion?(topicId: string, kpId: string, signal: AbortSignal, evidence?: EvidenceRef): Promise<InteractiveQuestionCard>;
   generateTemporaryQuestion?(subject: string, signal: AbortSignal): Promise<InteractiveQuestionCard>;
   gradeTemporaryQuestion?(card: InteractiveQuestionCard, answer: string, signal: AbortSignal): Promise<TutorSurfaceGrade>;
   submitSurfaceQuestion?(card: InteractiveQuestionCard, answer: string, hints: number, signal: AbortSignal): Promise<TutorSurfaceGrade>;

@@ -12,6 +12,7 @@ import {
 import type { TutorSurfacesManagementPort } from '@/features/chat/ChatFeatureHost';
 import { renderBookBlock } from '@/features/surfaces/BookBlockRenderer';
 import { renderVisualizationArtifact } from '@/features/surfaces/VisualizationRenderer';
+import { t } from '@/i18n/i18n';
 
 type SurfaceTabId = 'reading' | 'books' | 'notebooks' | 'questions' | 'solve' | 'journal' | 'research' | 'visuals';
 
@@ -134,10 +135,14 @@ export class TutorSurfacesModal extends Modal {
       const li = ul.createEl('li', {
         text: `${s.title} (${s.mediaKind}, ${s.progressPercent}%, ${s.lastLocation}, ${s.highlights.length} highlights) `,
       });
+      const excerpt = li.createEl('textarea', { attr: {
+        placeholder: t('ecosystem.lessonExcerpt'), 'aria-label': t('ecosystem.lessonExcerpt'), maxlength: '1200',
+      } });
       const hlBtn = li.createEl('button', { text: 'Add highlight', attr: { type: 'button' } });
       hlBtn.addEventListener('click', () => {
+        if (!excerpt.value.trim()) return;
         void this.port.addReadingHighlight(s.id, {
-          quote: `Key excerpt from ${s.title}`,
+          quote: excerpt.value.trim(),
           location: s.lastLocation,
         }).then(() => {
           new Notice('Added highlight.');
@@ -146,7 +151,8 @@ export class TutorSurfacesModal extends Modal {
       });
       const explainBtn = li.createEl('button', { text: 'Explain excerpt', attr: { type: 'button' } });
       explainBtn.addEventListener('click', () => {
-        void this.port.explainReadingExcerpt(s.id, `Summary excerpt of ${s.title}`).then(reply => {
+        if (!excerpt.value.trim()) return;
+        void this.port.explainReadingExcerpt(s.id, excerpt.value.trim()).then(reply => {
           this.outputText = reply;
           this.render();
         });

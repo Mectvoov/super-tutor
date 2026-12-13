@@ -1,3 +1,4 @@
+import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
 import type { VisualTaskType } from '@/core/learning/CurriculumModels';
 
 export const FINAL_CONFIDENCE = 0.8;
@@ -18,6 +19,7 @@ export interface InteractiveQuestionCard {
   readonly options?: readonly { readonly label: string; readonly text: string }[];
   readonly referenceAnswer: string;
   readonly sourceQuote?: string;
+  readonly evidence?: EvidenceRef;
   readonly visualTaskType?: VisualTaskType;
   readonly expectedImageHash?: string;
   readonly contractFingerprint: string;

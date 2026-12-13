@@ -98,6 +98,13 @@ export class LearningShell {
     this.save();
   }
 
+  showMaterials(): void {
+    this.selected = this.companion = 'materials';
+    this.collapsed.delete('materials');
+    this.render();
+    this.save();
+  }
+
   showContext(): void {
     this.selected = this.companion = 'context';
     this.collapsed.delete('context');

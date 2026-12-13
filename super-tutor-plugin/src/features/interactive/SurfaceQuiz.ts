@@ -153,7 +153,7 @@ export function mountQuiz(
     if (state.feedback) {
       const evidence = lessonEvidence(state, learning);
       status.setText(state.feedback);
-      if ('action' in evidence) {
+      if ('action' in evidence && !plan()?.deferFeedback) {
         content.createEl('p', { text: t('ecosystem.lessonProgress', {
           score: evidence.mastery === undefined ? '—' : Math.round(evidence.mastery * 100) + '%',
           action: evidence.action,

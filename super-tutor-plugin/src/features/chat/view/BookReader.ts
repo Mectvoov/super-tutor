@@ -1,5 +1,6 @@
 import { type App, Component, MarkdownRenderer, type TFile } from 'obsidian';
 
+import type { ProgressDashboardSnapshot, TopicObjectiveSnapshot } from '@/core/interactive/BookBlockBehaviors';
 import { guidedMode, guidedModes } from '@/core/interactive/GuidedAssessment';
 import { decodeSurface, surfaceFences } from '@/core/interactive/SurfaceProtocol';
 import type { BookBlock } from '@/core/surfaces/SurfaceModels';
@@ -300,6 +301,79 @@ export class BookReader {
             progress: () => {
               const info = this.port.inspect(this.topic());
               return ['证据 ' + info.evidence, '提示 ' + info.hints, ...info.errors].join(' · ');
+            },
+            errors: () => {
+              const currentTopic = this.topic();
+              return currentTopic ? this.port.inspect(currentTopic).errors : [];
+            },
+            topicObjectives: (): readonly TopicObjectiveSnapshot[] => {
+              const currentTopic = this.topic();
+              const lm = this.services.learningManagement;
+              const activeTopic = currentTopic ? lm?.listTopics().find(t => t.id === currentTopic) : undefined;
+              if (!activeTopic || !lm) return [];
+              const masteryMap = new Map(lm.evaluateTopicMastery(currentTopic).map(m => [m.kpId, m]));
+              return activeTopic.modules.flatMap(m => m.objectives.map(obj => {
+                const evalRow = masteryMap.get(obj.id);
+                return {
+                  id: obj.id,
+                  title: obj.title,
+                  description: obj.description,
+                  knowledgeType: obj.knowledgeType,
+                  prerequisites: obj.prerequisiteIds,
+                  mastered: evalRow?.mastered ?? false,
+                  score: evalRow?.score ?? 0,
+                  eligibleAttempts: evalRow?.eligibleAttempts ?? 0,
+                };
+              }));
+            },
+            dashboard: (): ProgressDashboardSnapshot | undefined => {
+              const currentTopic = this.topic();
+              const lm = this.services.learningManagement;
+              const activeTopic = currentTopic ? lm?.listTopics().find(t => t.id === currentTopic) : undefined;
+              if (!activeTopic || !lm) return undefined;
+              const evals = lm.evaluateTopicMastery(currentTopic);
+              const masteryMap = new Map(evals.map(m => [m.kpId, m]));
+              const info = this.port.inspect(currentTopic);
+              const next = lm.getNextObjective(currentTopic);
+              const kpRows = activeTopic.modules.flatMap(m => m.objectives.map(obj => {
+                const row = masteryMap.get(obj.id);
+                const status: 'mastered' | 'in_progress' | 'not_started' = row?.mastered
+                  ? 'mastered'
+                  : row?.status === 'learning' || (row?.eligibleAttempts ?? 0) > 0
+                    ? 'in_progress'
+                    : 'not_started';
+                return {
+                  id: obj.id,
+                  title: obj.title,
+                  knowledgeType: obj.knowledgeType,
+                  scorePct: Math.round((row?.score ?? 0) * 100),
+                  status,
+                };
+              }));
+              const masteredKps = kpRows.filter(r => r.status === 'mastered').length;
+              return {
+                topicTitle: activeTopic.goal.title,
+                totalKps: kpRows.length,
+                masteredKps,
+                masteryPct: kpRows.length > 0 ? Math.round((masteredKps / kpRows.length) * 100) : 0,
+                evidenceCount: info.evidence,
+                hintsUsed: info.hints,
+                errorCount: info.errors.length,
+                adaptiveDue: lm.listAdaptiveReviewQueue(currentTopic).filter(item => item.state.nextReviewAtMs <= Date.now()).length,
+                practiceDue: lm.listDuePracticeQuestions().length,
+                flashcardDue: lm.listDueNoteFlashcards().length,
+                nextAction: next.action,
+                nextObjectiveTitle: next.objective?.title,
+                kpRows,
+              };
+            },
+            askTutor: (promptText: string) => {
+              if (!sessionId || !active()) return;
+              void this.port.send(sessionId, promptText).then(() => {
+                if (active()) status.setText('已发送到对话导师。');
+              }).catch(() => {
+                if (active()) status.setText('发送失败，请检查当前会话。');
+              });
             },
             mount: (el, surface) => {
               const session = this.session();

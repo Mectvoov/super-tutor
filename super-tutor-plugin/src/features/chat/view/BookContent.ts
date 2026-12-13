@@ -1,3 +1,4 @@
+import { guidedMode } from '@/core/interactive/GuidedAssessment';
 import { decodeSurface, decodeSurfaceValue, type SurfaceDescription } from '@/core/interactive/SurfaceProtocol';
 import { bookContract } from '@/core/surfaces/BookRegistry';
 import type { BookBlock } from '@/core/surfaces/SurfaceModels';
@@ -25,7 +26,19 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: Contro
   const show = (text: string) => el.createEl('p', { text });
   const mount = (value: unknown) => {
     const surface = typeof value === 'string' ? decodeSurface(value) : decodeSurfaceValue(value);
-    if (surface) api.mount(el, surface);
+    if (guidedMode(block.type)) {
+      const base = surface?.kind === 'quiz' ? surface : undefined;
+      api.mount(el, {
+        version: 1,
+        kind: 'quiz',
+        id: base?.id ?? `guided_${block.id}`,
+        mode: block.type,
+        title: base?.title ?? block.title,
+        topicId: api.topic() || base?.topicId || undefined,
+        subject: base?.subject ?? content.slice(0, 180),
+        ...(base?.hints ? { hints: base.hints } : {}),
+      });
+    } else if (surface) api.mount(el, surface);
     else show('组件无效，请重新生成。');
   };
   const asset = (ext: RegExp) => {

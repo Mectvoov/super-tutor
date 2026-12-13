@@ -1,5 +1,6 @@
 import type { InteractiveQuestionCard } from '@/core/assessment/DeterministicGrader';
 
+import { type GuidedMode, guidedMode, type GuidedResult, validHistory } from './GuidedAssessment';
 import { decodeSimulation, type ParameterValues, parameterValues, type Simulation } from './Simulation';
 
 export interface BoardNode {
@@ -19,13 +20,15 @@ export interface BoardDrawing {
 type SurfaceBase = { readonly version: 1; readonly id: string; readonly title?: string };
 export type SurfaceDescription = SurfaceBase & (
   | { readonly kind: 'descent'; readonly learningRate?: number; readonly start?: number }
-  | { readonly kind: 'quiz'; readonly topicId?: string; readonly subject?: string; readonly hints?: readonly string[] }
+  | { readonly kind: 'quiz'; readonly mode?: GuidedMode; readonly topicId?: string; readonly subject?: string; readonly hints?: readonly string[] }
   | { readonly kind: 'whiteboard'; readonly nodes?: readonly BoardNode[]; readonly links?: readonly BoardLink[] }
   | { readonly kind: 'mermaid'; readonly diagram: string }
   | { readonly kind: 'chart' | 'simulation'; readonly simulation: Simulation; readonly markup?: string }
 );
 
 export interface QuizProgress {
+  readonly history?: GuidedResult[];
+  readonly anchor?: string;
   readonly card: InteractiveQuestionCard;
   readonly answer: string;
   readonly hintsUsed: number;
@@ -89,7 +92,8 @@ export function decodeSurfaceValue(value: unknown): SurfaceDescription | null {
         || (value.start !== undefined && !num(value.start, -10, 10))) return null;
       break;
     case 'quiz':
-      if (!allowed(value, [...base, 'topicId', 'subject', 'hints'])
+      if (!allowed(value, [...base, 'topicId', 'subject', 'hints', 'mode'])
+        || (value.mode !== undefined && !guidedMode(value.mode))
         || (value.topicId !== undefined && !key(value.topicId))
         || (value.subject !== undefined && !limited(value.subject, 180))
         || (value.hints !== undefined && (!Array.isArray(value.hints) || value.hints.length > 4 || !value.hints.every(hint => limited(hint, 300))))) return null;
@@ -158,6 +162,8 @@ function validQuizProgress(progress: unknown): progress is QuizProgress {
   if (!own(progress) || !own(progress.card)) return false;
   const card = progress.card;
   return key(card.interactionId) && limited(card.topicId, 100) && limited(card.kpId, 100)
+    && (progress.history === undefined || validHistory(progress.history))
+    && (progress.anchor === undefined || limited(progress.anchor, 100))
     && ['choice', 'short', 'open'].includes(typeof card.kind === 'string' ? card.kind : '')
     && limited(card.prompt, 4000) && limited(card.referenceAnswer, 2000)
     && limited(card.contractFingerprint, 128) && card.forceTurnEnd === true

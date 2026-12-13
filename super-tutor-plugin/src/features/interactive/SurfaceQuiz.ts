@@ -1,3 +1,4 @@
+import { guidedModes, guidedPlan } from '@/core/interactive/GuidedAssessment';
 import type { QuizProgress, SurfaceAction, SurfaceDescription, SurfaceState } from '@/core/interactive/SurfaceProtocol';
 import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
 import type { TutorLearningManagementPort } from '@/features/chat/ChatFeatureHost';
@@ -34,6 +35,40 @@ export function mountQuiz(
   const content = panel.createDiv();
   const status = panel.createDiv({ attr: { role: 'status', 'aria-live': 'polite' } });
   let progress = initial.progress;
+  const mode = surface.mode;
+  const plan = () => {
+    if (!mode || !select.value) return;
+    const topic = topics.find(item => item.id === select.value);
+    if (!topic) return;
+    const masteryList = learning.evaluateTopicMastery(select.value);
+    const masteredSet = new Set(masteryList.filter(m => m.mastered).map(m => m.kpId));
+    const allObjectives = topic.modules.flatMap(m => m.objectives.map(o => ({
+      id: o.id,
+      title: o.title,
+      prerequisiteIds: o.prerequisiteIds,
+      mastered: masteredSet.has(o.id),
+    })));
+    const anchor = progress?.anchor
+      ?? learning.getNextObjective(select.value).objective?.id
+      ?? topic.modules[0]?.objectives[0]?.id;
+    const unit = topic.modules.find(item => item.objectives.some(o => o.id === anchor)) ?? topic.modules[0];
+    if (!unit || !anchor) return;
+    const unitObjectives = unit.objectives.map(o => ({
+      id: o.id,
+      title: o.title,
+      prerequisiteIds: o.prerequisiteIds,
+      mastered: masteredSet.has(o.id),
+    }));
+    return { anchor, ...guidedPlan(mode, unitObjectives, anchor, progress?.history ?? [], allObjectives) };
+  };
+  const syncMode = () => {
+    if (!mode) return;
+    select.disabled = !!progress || !!surface.topicId;
+    const route = plan();
+    next.disabled = !route?.next || !!(progress && !progress.feedback);
+    next.setText(progress ? 'Next question' : 'Start assessment');
+  };
+  if (mode) select.onchange = syncMode;
   let pending: AbortController | undefined;
   let disposed = false;
   const save = (value: QuizProgress) => { progress = value; dispatch({ type: 'quiz-progress', progress: value }); };
@@ -61,12 +96,18 @@ export function mountQuiz(
         select.disabled = false;
         next.disabled = false;
         cancel.disabled = true;
+        syncMode();
       }
     }
   };
 
   const render = () => {
     content.empty();
+    if (mode) {
+      syncMode();
+      content.createEl('strong', { text: guidedModes[mode] });
+      content.createEl('p', { text: plan()?.summary ?? 'Select a learning path to begin.' });
+    }
     const state = progress;
     if (!state) return;
     const { card } = state;
@@ -103,7 +144,7 @@ export function mountQuiz(
     form.onchange = () => {
       if (progress && !progress.feedback) save({ ...progress, answer: readAnswer() });
     };
-    if (hints.length) {
+    if (hints.length && (!mode || mode === 'retrieval_practice')) {
       for (const hint of hints.slice(0, state.hintsUsed)) form.createEl('p', { text: hint });
       const reveal = form.createEl('button', { text: 'Show next hint', attr: { type: 'button' } });
       reveal.disabled = state.hintsUsed >= hints.length || !!state.feedback;
@@ -143,15 +184,38 @@ export function mountQuiz(
       void guarded('Grading…', async signal => {
         if (card.topicId ? !learning.submitSurfaceQuestion : !learning.gradeTemporaryQuestion) throw new Error('Grading is unavailable.');
         const verdict = card.topicId
-          ? await learning.submitSurfaceQuestion!(card, answer, hintsUsed, signal)
+          ? await learning.submitSurfaceQuestion!(card, answer, hintsUsed, signal, { baselineOnly: mode === 'pretest' })
           : await learning.gradeTemporaryQuestion!(card, answer, signal);
         if (disposed || signal.aborted) return;
+        const attemptKey = verdict.attemptId || card.interactionId;
+        const history = mode ? [...(state.history ?? [])] : undefined;
+        if (history && attemptKey && !history.some(row => row.attempt === attemptKey)) {
+          history.push({ kp: card.kpId, assisted: hintsUsed > 0, result: verdict.finalResult, attempt: attemptKey });
+        }
+        const postRoute = mode && history && select.value
+          ? (() => {
+            const topic = topics.find(item => item.id === select.value);
+            const anchor = state.anchor ?? card.kpId;
+            const unit = topic?.modules.find(item => item.objectives.some(o => o.id === anchor)) ?? topic?.modules[0];
+            if (!topic || !unit) return undefined;
+            return guidedPlan(
+              mode,
+              unit.objectives.map(o => ({ id: o.id, title: o.title, prerequisiteIds: o.prerequisiteIds })),
+              anchor,
+              history,
+              topic.modules.flatMap(m => m.objectives.map(o => ({ id: o.id, title: o.title, prerequisiteIds: o.prerequisiteIds }))),
+            );
+          })()
+          : undefined;
         const evidence = [
           verdict.attemptId ? `Attempt ${verdict.attemptId}` : '',
           verdict.mastery && hintsUsed > 0 ? t('ecosystem.lessonAssisted') : '',
         ].filter(Boolean);
-        const feedback = [verdict.finalResult, verdict.semantic?.feedback ?? verdict.deterministic.explanation, ...evidence].join(' · ');
-        save({ card, answer, hintsUsed, feedback: feedback.slice(0, 4000), attemptId: verdict.attemptId });
+        const feedback = postRoute?.deferFeedback
+          ? 'Answer recorded. Complete remaining module questions to view full results.'
+          : [verdict.finalResult, verdict.semantic?.feedback ?? verdict.deterministic.explanation, ...evidence].join(' · ');
+        save({ ...state, card, answer, hintsUsed, feedback: feedback.slice(0, 4000), attemptId: attemptKey,
+          ...(history ? { history } : {}) });
         render();
       }).finally(() => { if (!disposed) {
         submit.disabled = false;
@@ -161,11 +225,14 @@ export function mountQuiz(
   };
   next.onclick = () => { void guarded('Generating…', async signal => {
     const topicId = select.value;
+    const route = plan();
+    if (mode && (!route?.next || (progress && !progress.feedback))) return;
     let card;
     if (topicId) {
-      const objective = learning.getNextObjective(topicId).objective;
+      const objective = route ? { id: route.next } : learning.getNextObjective(topicId).objective;
       if (!objective) { status.setText('This learning path has no pending objective.'); return; }
-      const evidence = await source?.(topicId);
+      const usePageSource = !route || route.next === route.anchor;
+      const evidence = usePageSource ? await source?.(topicId) : undefined;
       if (signal.aborted || !canAct()) return;
       card = await learning.generateSurfaceQuestion?.(topicId, objective.id, signal, evidence);
     } else {
@@ -173,7 +240,7 @@ export function mountQuiz(
     }
     if (disposed || signal.aborted) return;
     if (!card) throw new Error('Question generation is unavailable.');
-    save({ card, answer: '', hintsUsed: 0 });
+    save({ card, answer: '', hintsUsed: 0, ...(route ? { anchor: route.anchor, history: progress?.history ?? [] } : {}) });
     status.setText('');
     render();
   }); };

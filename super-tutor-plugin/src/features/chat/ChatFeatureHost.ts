@@ -352,7 +352,13 @@ export interface TutorLearningManagementPort {
   generateSurfaceQuestion?(topicId: string, kpId: string, signal: AbortSignal, evidence?: EvidenceRef): Promise<InteractiveQuestionCard>;
   generateTemporaryQuestion?(subject: string, signal: AbortSignal): Promise<InteractiveQuestionCard>;
   gradeTemporaryQuestion?(card: InteractiveQuestionCard, answer: string, signal: AbortSignal): Promise<TutorSurfaceGrade>;
-  submitSurfaceQuestion?(card: InteractiveQuestionCard, answer: string, hints: number, signal: AbortSignal): Promise<TutorSurfaceGrade>;
+  submitSurfaceQuestion?(
+    card: InteractiveQuestionCard,
+    answer: string,
+    hints: number,
+    signal: AbortSignal,
+    options?: { readonly baselineOnly?: boolean },
+  ): Promise<TutorSurfaceGrade>;
   promoteTemporaryQuestion?(subject: string, card: InteractiveQuestionCard, answer: string, hints: number, signal: AbortSignal): Promise<LearningTopic>;
   submitQuestionAnswer(topicId: string, interactionId: string, userAnswer: string): Promise<{
     readonly finalResult: 'correct' | 'partial' | 'incorrect' | 'ungraded';

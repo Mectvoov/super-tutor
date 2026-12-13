@@ -553,8 +553,22 @@ export class LearningEngineCoordinator {
    * when needed; atomically records Ledger, Mastery, Adaptive SRS, Practice SM-2 capture,
    * and L1 Memory trace.
    */
-  submitSurfaceQuestionAnswer(card: InteractiveQuestionCard, userAnswer: string, hintsUsed: number, signal?: AbortSignal) {
-    return this.submitQuestionAnswer({ topicId: card.topicId, interactionId: card.interactionId, userAnswer, hintsUsed, signal, detached: card });
+  submitSurfaceQuestionAnswer(
+    card: InteractiveQuestionCard,
+    userAnswer: string,
+    hintsUsed: number,
+    signal?: AbortSignal,
+    options?: { readonly baselineOnly?: boolean },
+  ) {
+    return this.submitQuestionAnswer({
+      topicId: card.topicId,
+      interactionId: card.interactionId,
+      userAnswer,
+      hintsUsed,
+      signal,
+      detached: card,
+      baselineOnly: options?.baselineOnly,
+    });
   }
 
   private readonly topicSubmissions = new Map<string, Promise<AnswerSubmissionResult>>();
@@ -567,6 +581,7 @@ export class LearningEngineCoordinator {
     readonly sourceEvidenceId?: string;
     readonly nowMs?: number;
     readonly detached?: InteractiveQuestionCard;
+    readonly baselineOnly?: boolean;
     readonly signal?: AbortSignal;
   }): Promise<AnswerSubmissionResult> {
     const dedupKey = `${input.topicId}:${input.interactionId}`;
@@ -593,6 +608,7 @@ export class LearningEngineCoordinator {
     readonly sourceEvidenceId?: string;
     readonly nowMs?: number;
     readonly detached?: InteractiveQuestionCard;
+    readonly baselineOnly?: boolean;
     readonly signal?: AbortSignal;
   }): Promise<AnswerSubmissionResult> {
     const topic = this.pathStore.getTopic(input.topicId);
@@ -642,6 +658,20 @@ export class LearningEngineCoordinator {
     }
 
     input.signal?.throwIfAborted();
+
+    // Pre-assessment (`baselineOnly`): grade without polluting AssessmentLedger, MasteryEngine, SRS, or Practice SM-2.
+    if (input.baselineOnly) {
+      return {
+        attemptId: `pretest_${card.interactionId}`,
+        deterministic,
+        ...(semantic ? { semantic } : {}),
+        finalResult,
+        isCorrect,
+        mastery: null,
+        nextDecision: this.getNextObjective(input.topicId, nowMs),
+      };
+    }
+
     const { attempt, duplicate } = await this.ledger.recordAttempt({
       ...(input.detached ? { attemptId: `surface_${card.interactionId}` } : {}),
       topicId: input.topicId,
@@ -673,13 +703,16 @@ export class LearningEngineCoordinator {
     const nextSrs = { ...rt.srsStates };
 
     if (objective && finalResult !== 'ungraded') {
-      if (isQualitativeKnowledgeType(objective.knowledgeType)) {
+      // Assisted correct answers (hintsUsed > 0) must NEVER inflate qualitative mastery or SRS intervals.
+      if (isQualitativeKnowledgeType(objective.knowledgeType) && (hintsUsed === 0 || !isCorrect)) {
         nextQual[objective.id] = isCorrect;
       }
-      const prevSrs = nextSrs[objective.id]
-        ?? createInitialAdaptiveSrsState(objective.id, objective.knowledgeType, nowMs, rt.strategy);
-      const quality = finalResult === 'partial' ? 0.5 : isCorrect ? 1.0 : 0.0;
-      nextSrs[objective.id] = updateAdaptiveSrsState(prevSrs, { quality, timestampMs: nowMs }, rt.strategy);
+      if (hintsUsed === 0 || !isCorrect) {
+        const prevSrs = nextSrs[objective.id]
+          ?? createInitialAdaptiveSrsState(objective.id, objective.knowledgeType, nowMs, rt.strategy);
+        const quality = finalResult === 'partial' ? 0.5 : isCorrect ? 1.0 : 0.0;
+        nextSrs[objective.id] = updateAdaptiveSrsState(prevSrs, { quality, timestampMs: nowMs }, rt.strategy);
+      }
     }
 
     // One-way capture to Practice SM-2 on wrong answers

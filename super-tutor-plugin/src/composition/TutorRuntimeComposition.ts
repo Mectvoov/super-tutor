@@ -745,7 +745,8 @@ export async function createTutorRuntimeComposition(options: {
       ? learningEngine.generateTemporaryQuestion(subject, signal)
       : Promise.reject(new Error('The learning module is disabled.')),
     gradeTemporaryQuestion: (card, answer, signal) => learningEngine.gradeTemporaryQuestion(card, answer, signal),
-    submitSurfaceQuestion: (card, answer, hints, signal) => learningEngine.submitSurfaceQuestionAnswer(card, answer, hints, signal),
+    submitSurfaceQuestion: (card, answer, hints, signal, options) =>
+      learningEngine.submitSurfaceQuestionAnswer(card, answer, hints, signal, options),
     promoteTemporaryQuestion: (subject, card, answer, hints, signal) => moduleRegistry.isModuleReady('learning-engine')
       ? learningEngine.promoteTemporaryQuestion(subject, card, answer, hints, signal)
       : Promise.reject(new Error('The learning module is disabled.')),

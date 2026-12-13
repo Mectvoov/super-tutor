@@ -1,5 +1,6 @@
 import { type App, Component, MarkdownRenderer, type TFile } from 'obsidian';
 
+import { guidedMode, guidedModes } from '@/core/interactive/GuidedAssessment';
 import { decodeSurface, surfaceFences } from '@/core/interactive/SurfaceProtocol';
 import type { BookBlock } from '@/core/surfaces/SurfaceModels';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
@@ -190,9 +191,14 @@ export class BookReader {
           });
         }
         const grounded = file && file.extension !== 'epub' && page.body.trim() ? file : undefined;
+        const strategy = this.pane.createEl('select', { attr: { 'aria-label': '练习策略' } });
+        strategy.hidden = !grounded || !topicId;
+        strategy.createEl('option', { text: '普通练习', value: 'quiz' });
+        for (const [value, text] of Object.entries(guidedModes)) strategy.createEl('option', { text, value });
         if (grounded && topicId) button('本节练习', () => {
           const list = ((state.additions ??= {})[index] ??= []);
-          list.push({ id: crypto.randomUUID(), type: 'quiz', title: page.title, content: page.body.slice(0, 180) });
+          const type = guidedMode(strategy.value) ? strategy.value : 'quiz';
+          list.push({ id: crypto.randomUUID(), type, title: strategy.selectedOptions[0].text, content: page.body.slice(0, 180) });
           render(index);
         });
         const profileId = this.services.platformManagement?.getActiveProfile().id ?? 'default';

@@ -1,0 +1,25 @@
+/** @vitest-environment jsdom */
+import { BOOK_BLOCK_TYPES } from '@/core/surfaces/SurfaceModels';
+import { renderContent } from '@/features/chat/view/BookContent';
+
+it.each(BOOK_BLOCK_TYPES)('renders and saves disclosure for %s', type => {
+  const host = document.createElement('div');
+  const put = vi.fn();
+  const mount = vi.fn();
+  renderContent(host, { id: 'a', type, content: 'source', data: {
+    surface: { version: 1, kind: 'descent', id: 'lab' }, cards: [{ front: 'front', back: 'back' }],
+  } }, { get: () => undefined, put, mount, progress: () => 'stats', topic: () => 'topic', media: () => undefined });
+  const panel = host.querySelector('details')!;
+  expect(panel.querySelector('summary')?.textContent).toBe(type);
+  panel.open = false;
+  panel.dispatchEvent(new Event('toggle'));
+  expect(put).toHaveBeenCalledWith('open', '0');
+  if (type === 'flash_cards') {
+    panel.querySelector('button')!.click();
+    expect(panel.textContent).toContain('back');
+  }
+  if (['interactive', 'figure', 'quiz', 'module_test', 'diagnostic', 'pretest', 'retrieval_practice', 'error_diagnosis'].includes(type)) {
+    expect(mount).toHaveBeenCalledOnce();
+  }
+  expect(Boolean(panel.querySelector('textarea'))).toBe(['text', 'user_note', 'callout'].includes(type));
+});

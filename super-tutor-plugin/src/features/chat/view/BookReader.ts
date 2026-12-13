@@ -5,6 +5,7 @@ import type { BookBlock } from '@/core/surfaces/SurfaceModels';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
 import { studyKey } from '@/features/interactive/StudyContext';
 
+import { renderContent } from './BookContent';
 import type { LearningWorkspacePort } from './LearningWorkspace';
 
 interface Page {
@@ -30,7 +31,7 @@ export class BookReader {
   private readonly pane: HTMLElement;
 
   constructor(private app: App, private services: TutorRuntimeServices, private port: LearningWorkspacePort,
-    nav: HTMLElement, host: HTMLElement, private show: () => void) {
+    nav: HTMLElement, host: HTMLElement, private session: () => string | null, private topic: () => string, private show: () => void) {
     this.menu = nav.createDiv({ cls: 'st-reader-menu' });
     this.pane = host.createDiv({ cls: 'st-reader' });
   }
@@ -131,8 +132,30 @@ export class BookReader {
         note.onchange = () => { state.notes[index] = note.value; save(); };
         const restore = state.scroll;
         body.onscroll = () => { state.scroll = body.scrollTop; save(); };
-        const ready = file ? MarkdownRenderer.render(this.app, page.body, body, file.path, component)
-          : Promise.resolve(body.setText(page.body));
+        const ready = file ? MarkdownRenderer.render(this.app, page.body, body, file.path, component) : Promise.resolve();
+        for (const block of page.blocks) {
+          const prefix = studyKey(key, String(index), block.id);
+          renderContent(body, block, {
+            get: name => state.flags[prefix + name],
+            put: (name, value) => { if (component === this.component) { state.flags[prefix + name] = value; save(); } },
+            media: path => {
+              const asset = this.app.vault.getFileByPath(path);
+              return asset ? this.app.vault.getResourcePath(asset) : undefined;
+            },
+            topic: this.topic,
+            progress: () => {
+              const info = this.port.inspect(this.topic());
+              return ['证据 ' + info.evidence, '提示 ' + info.hints, ...info.errors].join(' · ');
+            },
+            mount: (el, surface) => {
+              const session = this.session();
+              const profile = this.services.platformManagement?.getActiveProfile().id ?? 'default';
+              if (!session || !this.port.bookRuntime || studyKey(profile, session) !== this.scope) return;
+              const scoped = { ...surface, id: studyKey(prefix, JSON.stringify(surface), this.topic()) };
+              component.register(this.port.bookRuntime.mount(el, { surface: scoped, owner: { message: key, session, profile } }, component));
+            },
+          });
+        }
         void ready.then(() => { body.scrollTop = restore; }).catch(() => body.setText(page.body));
         save();
       };

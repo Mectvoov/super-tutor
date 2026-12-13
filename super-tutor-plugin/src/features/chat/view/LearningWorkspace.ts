@@ -11,6 +11,7 @@ import { restoreTopic } from './learningSelection';
 import { LearningShell } from './LearningShell';
 
 export interface LearningWorkspacePort {
+  bookRuntime?: Pick<import('@/features/interactive/InteractiveSurfaceRuntime').InteractiveSurfaceRuntime, 'mount'>;
   study: StudyContext;
   send(session: string, text: string): Promise<void>;
   inspect(topic: string): { sources: EvidenceRef[]; last?: { result?: string; independent: boolean; hintsUsed: number }; errors: string[]; hints: number; evidence: number };
@@ -101,7 +102,7 @@ export class LearningWorkspace {
     this.send.onclick = () => { void this.start(); };
     this.status = materials.createDiv({ attr: { role: 'status' } });
     this.placeholder = interactive.createEl('p', { text: t('study.expand') });
-    this.reader = new BookReader(app, services, port, materials, interactive, () => {
+    this.reader = new BookReader(app, services, port, materials, interactive, this.session, () => this.topicId, () => {
       this.returnPanel();
       this.placeholder.hidden = true;
       this.shell.showInteractive();

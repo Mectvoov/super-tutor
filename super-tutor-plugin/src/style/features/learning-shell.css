@@ -169,3 +169,9 @@
 
 .super-tutor-learning-shell .st-study-docked .st-study-dock { display: none; }
 .super-tutor-learning-shell .st-study-switching { visibility: hidden; }
+.st-reader:empty { display: none; }
+.st-reader article { max-height: 55vh; overflow: auto; line-height: 1.75; user-select: text; padding: var(--size-4-2); }
+.st-reader-menu button, .st-reader details button { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; margin-block: 4px; }
+.st-reader-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 8px; }
+.st-reader textarea, .st-reader input, .st-reader-menu input { width: 100%; }
+.st-reader summary, .st-reader-menu summary { cursor: pointer; padding-block: 8px; font-weight: 600; }

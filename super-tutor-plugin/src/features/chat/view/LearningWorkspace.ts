@@ -6,6 +6,7 @@ import { lessonRequest } from '@/features/interactive/lessonEvidence';
 import { type StudyContext, studyKey } from '@/features/interactive/StudyContext';
 import { t } from '@/i18n/i18n';
 
+import { BookReader } from './BookReader';
 import { restoreTopic } from './learningSelection';
 import { LearningShell } from './LearningShell';
 
@@ -18,6 +19,7 @@ export interface LearningWorkspacePort {
 }
 
 export class LearningWorkspace {
+  private readonly reader: BookReader;
   readonly shell: LearningShell;
   private suspended = false;
   private scope = '';
@@ -99,6 +101,11 @@ export class LearningWorkspace {
     this.send.onclick = () => { void this.start(); };
     this.status = materials.createDiv({ attr: { role: 'status' } });
     this.placeholder = interactive.createEl('p', { text: t('study.expand') });
+    this.reader = new BookReader(app, services, port, materials, interactive, () => {
+      this.returnPanel();
+      this.placeholder.hidden = true;
+      this.shell.showInteractive();
+    });
     this.shell.chat.addEventListener('st-dock', event => {
       const panel = event.target;
       if (!(panel instanceof HTMLElement) || !panel.hasClass('super-tutor-interactive-surface')) return;
@@ -275,6 +282,7 @@ export class LearningWorkspace {
     this.question.value = '';
     const session = this.session();
     this.draftKey = session ? studyKey(this.services.platformManagement?.getActiveProfile().id ?? 'default', session) : undefined;
+    this.reader.bind(this.draftKey ?? '');
     this.readRevision++;
     this.returnPanel();
     this.files.empty();
@@ -419,11 +427,13 @@ export class LearningWorkspace {
     this.home?.appendChild(this.active);
     this.active = undefined;
     this.home = undefined;
-    this.shell.interactive.replaceChildren(this.placeholder);
+    const reader = this.shell.interactive.querySelector('.st-reader');
+    this.shell.interactive.replaceChildren(this.placeholder, ...(reader ? [reader] : []));
     this.placeholder.hidden = false;
   }
 
   dispose(): void {
+    this.reader.dispose();
     this.readRevision++;
     this.revision++;
     this.returnPanel();

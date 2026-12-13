@@ -13,3 +13,5 @@
 | TutorRuntimeComposition, NotebookAndFlashcardsService | managed storage and existing notebooks | 4.6 scoped state, avoid duplicating SRS or ecosystem records |
 
 BookRegistry maps each type to a controller. Six guided types lack matching cases in the inspected web renderer. 21 contract checks passed including 19 type cases. These do not establish runtime behavior.
+
+4.2 adds a native reader for stored books and Markdown headings, with search, bookmarks and notes. Registry and shell regressions passed (23). Direct reader checks pending.

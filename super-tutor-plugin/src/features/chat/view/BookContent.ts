@@ -29,7 +29,8 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: Contro
     else show('组件无效，请重新生成。');
   };
   const asset = (ext: RegExp) => {
-    const path = String(data.path ?? data.filename ?? '');
+    const path = data.path ?? data.filename;
+    if (typeof path !== 'string') return;
     return ext.test(path) ? api.media(path) : undefined;
   };
   switch (spec.controller) {
@@ -101,18 +102,24 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: Contro
     case 'cards':
     case 'outline':
     case 'relations': {
-      const items = data.cards ?? data.events ?? data.subsections ?? data.nodes;
-      if (!Array.isArray(items) || !items.length) { show(content); break; }
+      const raw = spec.controller === 'cards' ? data.cards : spec.controller === 'sequence' ? data.events
+        : spec.controller === 'outline' ? data.subsections : data.nodes;
+      if (!Array.isArray(raw) || !raw.length) { show(content); break; }
+      const items = (raw as unknown[]).map(value => {
+        const item = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+        const front = [item.front, item.title, item.label, item.date].find(v => typeof v === 'string');
+        const back = [item.back, item.body, item.description, item.detail, value].find(v => typeof v === 'string');
+        return { front, back };
+      });
       if (block.type === 'section') show(content);
       const display = show('');
       let current = Number(api.get('item')) || 0;
       const select = (i: number) => {
         current = i;
-        const item = items[i] ?? {};
-        display.setText(String(item.back ?? item.body ?? item.description ?? item.detail ?? item));
+        display.setText(items[i]?.back ?? content);
         api.put('item', String(i));
       };
-      items.forEach((item, i) => action(String(item?.front ?? item?.title ?? item?.label ?? item?.date ?? i + 1), () => select(i)));
+      items.forEach((item, i) => action(item.front ?? String(i + 1), () => select(i)));
       if (block.type !== 'flash_cards' || api.get('item')) select(Math.min(current, items.length - 1));
       if (block.type === 'flash_cards') action('隐藏答案', () => { display.empty(); api.put('item', ''); });
       if (block.type === 'timeline') action('下一事件', () => select((current + 1) % items.length));

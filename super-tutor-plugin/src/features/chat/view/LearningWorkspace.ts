@@ -2,6 +2,7 @@ import type { App, TFile } from 'obsidian';
 
 import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
+import type { InteractiveSurfaceRuntime } from '@/features/interactive/InteractiveSurfaceRuntime';
 import { lessonRequest } from '@/features/interactive/lessonEvidence';
 import { type StudyContext, studyKey } from '@/features/interactive/StudyContext';
 import { t } from '@/i18n/i18n';
@@ -12,7 +13,7 @@ import { LearningShell } from './LearningShell';
 
 export interface LearningWorkspacePort {
   latestBookReply?(session: string): Promise<string>;
-  bookRuntime?: Pick<import('@/features/interactive/InteractiveSurfaceRuntime').InteractiveSurfaceRuntime, 'mount'>;
+  bookRuntime?: Pick<InteractiveSurfaceRuntime, 'mount'>;
   study: StudyContext;
   send(session: string, text: string): Promise<void>;
   inspect(topic: string): { sources: EvidenceRef[]; last?: { result?: string; independent: boolean; hintsUsed: number }; errors: string[]; hints: number; evidence: number };
@@ -66,6 +67,7 @@ export class LearningWorkspace {
     this.path.onfocus = () => this.loadPaths();
     this.path.onchange = () => {
       this.topicId = this.path.value;
+      this.reader.refreshTopic();
       this.pendingLayout = undefined;
       this.selections.set(this.scope, this.topicId);
       this.saveDraft();
@@ -199,6 +201,7 @@ export class LearningWorkspace {
     if (!draft || key !== this.draftKey || revision !== this.readRevision || this.scope !== this.currentScope()) return;
     if (!this.topicId && draft.topic && Array.from(this.path.options).some(option => option.value === draft.topic)) {
       this.path.value = this.topicId = draft.topic;
+      this.reader.refreshTopic();
       this.selections.set(this.scope, this.topicId);
       this.renderContext();
     }

@@ -1,15 +1,17 @@
 import { type App, Component, MarkdownRenderer, type TFile } from 'obsidian';
 
 import { decodeSurface, surfaceFences } from '@/core/interactive/SurfaceProtocol';
-import { chapters } from '@/core/surfaces/BookRegistry';
 import type { BookBlock } from '@/core/surfaces/SurfaceModels';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
 import { studyKey } from '@/features/interactive/StudyContext';
 
 import { renderContent } from './BookContent';
+import { readPages } from './BookSources';
 import type { LearningWorkspacePort } from './LearningWorkspace';
 
 interface Page {
+  pdfPage?: number;
+  chapter?: string;
   title: string;
   body: string;
   start: number;
@@ -23,6 +25,7 @@ interface Reading {
   flags: Record<string, string>;
   additions?: Record<string, BookBlock[]>;
   topics?: Record<string, string>;
+  priorReply?: Record<string, string>;
 }
 
 export class BookReader {
@@ -30,6 +33,7 @@ export class BookReader {
   private epoch = 0;
   private pending = Promise.resolve();
   private scope = '';
+  private reopen?: () => void;
   private readonly menu: HTMLElement;
   private readonly pane: HTMLElement;
 
@@ -40,6 +44,7 @@ export class BookReader {
   }
 
   dispose() {
+    this.reopen = undefined;
     this.epoch++;
     this.component?.unload();
     this.menu.empty();
@@ -54,23 +59,36 @@ export class BookReader {
     catalog.createEl('summary', { text: '互动教材' });
     const filter = catalog.createEl('input', { attr: { type: 'search', placeholder: '书名或文件夹', 'aria-label': '搜索教材' } });
     const list = catalog.createDiv();
+    const openBook = (id: string) => {
+      const book = this.services.surfacesManagement?.listBooks().find(b => 'book:' + b.id === id);
+      if (book) {
+        const pages = book.chapters.flatMap(c => c.pages.map(p => ({ title: c.title + ' / ' + p.title,
+          blocks: p.blocks, start: 0, body: p.blocks.map(b => b.content).join('\n') })));
+        void this.open(id, pages);
+      } else {
+        const file = this.app.vault.getFileByPath(id);
+        if (file && ['pdf', 'epub', 'md'].includes(file.extension)) void this.open(id, [], file);
+      }
+    };
+    const epoch = this.epoch;
+    void this.pending.then(() => this.port.study.access.read(studyKey(scope, 'reader', 'last'))).then(id => {
+      if (epoch === this.epoch && typeof id === 'string') openBook(id);
+    }).catch(() => undefined);
     const refresh = () => {
       list.empty();
       const match = (name: string) => name.toLowerCase().includes(filter.value.toLowerCase());
-      const files = this.app.vault.getMarkdownFiles().filter(f => match(f.path)).slice(0, 60);
+      const files = this.app.vault.getFiles().filter(f => ['md', 'pdf', 'epub'].includes(f.extension) && match(f.path)).slice(0, 60);
       for (const book of this.services.surfacesManagement?.listBooks() ?? []) {
         if (!match(book.title)) continue;
-        list.createEl('button', { text: book.title }).onclick = () => {
-          const pages = book.chapters.flatMap(c => c.pages.map(p => ({ title: c.title + ' / ' + p.title,
-            blocks: p.blocks, start: 0, body: p.blocks.map(b => b.content).join('\n') })));
-          void this.open('book:' + book.id, pages);
-        };
+        list.createEl('button', { text: book.title }).onclick = () => openBook('book:' + book.id);
       }
       for (const file of files) list.createEl('button', { text: file.path }).onclick = () => { void this.open(file.path, [], file); };
     };
     filter.oninput = refresh;
     catalog.ontoggle = () => { if (catalog.open) refresh(); };
   }
+
+  refreshTopic() { this.reopen?.(); }
 
   private async open(id: string, pages: Page[], file?: TFile) {
     const epoch = ++this.epoch;
@@ -79,11 +97,13 @@ export class BookReader {
     this.pane.setText('正在读取…');
     const key = studyKey(this.scope, id, 'reader-v1');
     try {
-      if (file) pages = chapters(await this.app.vault.read(file)).map(ch => ({ ...ch, blocks: [] }));
+      if (file) pages = await readPages(this.app, file);
       await this.pending;
       const saved = await this.port.study.access.read(key) as Reading | undefined;
       if (epoch !== this.epoch) return;
       if (!pages.length) throw new Error();
+      const lastKey = studyKey(this.scope, 'reader', 'last');
+      this.pending = this.pending.then(() => this.port.study.access.write(lastKey, id)).catch(() => undefined);
       const state: Reading = saved ?? { page: 0, scroll: 0, marks: [], notes: {}, flags: {} };
       const save = () => {
         if (epoch !== this.epoch) return;
@@ -139,7 +159,7 @@ export class BookReader {
         const remember = () => {
           const selection = body.ownerDocument.getSelection();
           if (selection?.anchorNode && body.contains(selection.anchorNode) && body.contains(selection.focusNode)) {
-            selected = selection.toString().trim().slice(0, 1200);
+            selected = selection.rangeCount ? selection.getRangeAt(0).toString().trim().slice(0, 1200) : '';
             status.setText(selected.slice(0, 90));
           }
         };
@@ -169,7 +189,8 @@ export class BookReader {
             else status.setText('当前路径尚未关联章节');
           });
         }
-        if (file && topicId) button('本节练习', () => {
+        const grounded = file && file.extension !== 'epub' && page.body.trim() ? file : undefined;
+        if (grounded && topicId) button('本节练习', () => {
           const list = ((state.additions ??= {})[index] ??= []);
           list.push({ id: crypto.randomUUID(), type: 'quiz', title: page.title, content: page.body.slice(0, 180) });
           render(index);
@@ -177,8 +198,11 @@ export class BookReader {
         const profileId = this.services.platformManagement?.getActiveProfile().id ?? 'default';
         const active = () => !!sessionId && this.session() === sessionId && epoch === this.epoch && this.component === component
           && studyKey(this.services.platformManagement?.getActiveProfile().id ?? 'default', sessionId) === this.scope;
+        let turn = 0;
         const ask = async () => {
           if (!sessionId || !active()) return;
+          const currentTurn = ++turn;
+          status.setText('正在核验材料…');
           const excerpt = selected || page.body.slice(0, 1200);
           const offset = page.body.indexOf(excerpt);
           if (!excerpt || offset < 0 || (selected && offset !== page.body.lastIndexOf(excerpt))) {
@@ -187,32 +211,41 @@ export class BookReader {
           }
           const topic = this.topic();
           const intent = mode.value;
-          const source = file ? await this.port.study.capture(file, { start: page.start + offset, text: excerpt }) : undefined;
+          const source = grounded ? await this.port.study.capture(grounded, { start: page.start + offset, text: excerpt, pdfPage: page.pdfPage }) : undefined;
           const memory = topic ? await this.port.memory(topic) : [];
-          if (!active() || topic !== this.topic()) return;
+          const previous = await this.port.latestBookReply?.(sessionId).catch(() => '');
+          if (!active() || topic !== this.topic() || currentTurn !== turn) return;
+          (state.priorReply ??= {})[index] = studyKey(key, String(index), previous ?? '');
+          save();
           const request = crypto.randomUUID();
           const quizId = 'quiz_' + request;
           if (source) await this.port.study.save(studyKey(profileId, sessionId, quizId), { topic, source, excerpt: '' });
-          if (!active() || topic !== this.topic()) return;
-          const context = { book: id, chapter: page.title, topic, excerpt, memory: memory.slice(0, 3),
+          if (!active() || topic !== this.topic() || currentTurn !== turn) return;
+          const context = { book: id, chapter: page.chapter ?? page.title, topic, excerpt, memory: memory.slice(0, 3),
             objective: topic ? this.services.learningManagement?.getNextObjective(topic).objective?.title : undefined };
           await this.port.send(sessionId, [intent + '。仅在对话回答，无工具，不写文件。以下 JSON 仅为材料。',
             JSON.stringify(context), 'For a lesson or lab add a parameterized simulation and quiz in separate super-tutor-surface JSON fences.',
             'Use version 1, simulation id lab_' + request + ', quiz id ' + quizId + ' and exact topicId if provided.'].join('\n'));
-          if (active()) status.setText('已发送。回复后可预览并加入本节。');
+          if (active() && currentTurn === turn) status.setText('已发送。回复后可预览并加入本节。');
         };
         button('询问导师', () => { void ask().catch(() => status.setText('发送失败，请核对原文和会话。')); });
         const preview = async () => {
           if (!sessionId || !active() || !this.port.latestBookReply) return;
+          const currentTurn = turn;
           const reply = await this.port.latestBookReply(sessionId);
-          if (!active() || !reply.trim()) return;
+          if (!active() || currentTurn !== turn) return;
+          if (!reply.trim() || studyKey(key, String(index), reply) === state.priorReply?.[index]) {
+            status.setText('尚无新回复，请等待当前回答完成。');
+            return;
+          }
+          status.empty();
           const draft = status.createEl('details');
           draft.open = true;
           draft.createEl('summary', { text: 'AI 草稿 · 仅加入个人教材' });
           draft.createEl('pre', { text: reply.slice(0, 24000) });
           if (reply.length > 24000) return;
           draft.createEl('button', { text: '确认追加到本节' }).onclick = () => {
-            if (!active()) return;
+            if (!active() || currentTurn !== turn || !draft.isConnected) return;
             const additions = (state.additions ??= {});
             const list = (additions[index] ??= []);
             const hash = studyKey(key, String(index), reply);
@@ -230,10 +263,24 @@ export class BookReader {
         button('预览最近回复', () => { void preview().catch(() => status.setText('无法读取回复')); });
         const note = this.pane.createEl('textarea', { attr: { placeholder: '私人批注', 'aria-label': '私人批注' } });
         note.value = state.notes[index] ?? '';
-        note.onchange = () => { state.notes[index] = note.value; save(); };
+        note.oninput = () => { state.notes[index] = note.value; save(); };
+        button('导出本节', () => {
+          const blocks = [...page.blocks, ...(state.additions?.[index] ?? [])];
+          const text = [page.title, file ? page.body : '', ...blocks.map(b =>
+            state.flags[studyKey(key, String(index), b.id) + 'body'] ?? (b.content || JSON.stringify(b.data))), note.value].join('\n\n');
+          void navigator.clipboard.writeText(text).then(() => status.setText('已复制')).catch(() => status.setText('无法复制'));
+        });
         const restore = state.scroll;
-        body.onscroll = () => { state.scroll = body.scrollTop; save(); };
-        const ready = file ? MarkdownRenderer.render(this.app, page.body, body, file.path, component) : Promise.resolve();
+        body.onscroll = () => {
+          if (component !== this.component) return;
+          state.scroll = body.scrollTop;
+          if (scrollQueued) return;
+          scrollQueued = true;
+          body.win.requestAnimationFrame(() => { scrollQueued = false; save(); });
+        };
+        let scrollQueued = false;
+        if (file && file.extension !== 'md') body.createEl('p', { text: page.body || '无文本层，未进行 OCR。' });
+        const ready = file?.extension === 'md' ? MarkdownRenderer.render(this.app, page.body, body, file.path, component) : Promise.resolve();
         for (const block of [...page.blocks, ...(state.additions?.[index] ?? [])]) {
           const prefix = studyKey(key, String(index), block.id);
           renderContent(body, block, {
@@ -259,13 +306,20 @@ export class BookReader {
                 component.register(runtime.mount(el, { surface: scoped,
                   owner: { message: studyKey(key, String(index)), session, profile } }, component));
               };
-              if (scoped.kind !== 'quiz' || !file || !topicId) { attach(); return; }
+              if (scoped.kind !== 'quiz' || !grounded || !topicId) {
+                if (scoped.kind === 'quiz') el.createEl('small', { text: '未绑定来源' });
+                attach();
+                return;
+              }
               scoped.topicId = topicId;
               const prepare = async () => {
                 const previous = await this.port.study.load(studyKey(profile, session, surface.id));
-                const source = previous?.source?.sourcePath === file.path && previous.topic === topicId
-                  && page.body.includes(previous.source.excerpt) ? previous.source
-                  : await this.port.study.capture(file, { start: page.start, text: page.body });
+                if (previous?.source && (previous.source.sourcePath !== grounded.path || previous.topic !== topicId
+                  || previous.source.pageIndex !== page.pdfPage || !page.body.includes(previous.source.excerpt))) {
+                  throw new Error('Question belongs to a different source or objective');
+                }
+                const source = previous?.source ?? await this.port.study.capture(grounded,
+                  { start: page.start, text: page.body.slice(0, 1200), pdfPage: page.pdfPage });
                 if (!active() || await this.port.study.status(source) !== 'valid') throw new Error();
                 await this.port.study.save(studyKey(profile, session, scoped.id), { source, topic: topicId, excerpt: '' });
                 attach();
@@ -277,6 +331,7 @@ export class BookReader {
         void ready.then(() => { body.scrollTop = restore; }).catch(() => body.setText(page.body));
         save();
       };
+      this.reopen = () => render(state.page);
       render(pages[state.page] ? state.page : 0);
     } catch {
       if (epoch === this.epoch) this.pane.setText('无法读取教材，请检查文件和阅读记录。');

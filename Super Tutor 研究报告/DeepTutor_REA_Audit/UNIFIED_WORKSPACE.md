@@ -81,3 +81,9 @@ Slice 1 提交 f49edf8，已通过 git diff --check。Slice 2 以 LearningShell 
 | main.js | d77facebc6ff2c74c94af84e16603f969517e17f47caa82fe19a2ff5fea39d00 |
 | manifest.json | 87f8966d3d086341ac42bdb3b018c739ec72b235b6a07ace571c27271808a3bf |
 | styles.css | 782484a63179e337981bfe7f5cac22f72ca8b30aa84ade4f951b44bd1a66ffa3 |
+
+## Slice 4 · Interactive Books
+
+Slice 2 交付为 18d0aeb，Slice 3 从该提交开始并交付于 f23beef。上表是历史记录。Slice 4 的构建哈希与逐项范围见[教材研发报告](../../super-tutor-plugin/docs/InteractiveBooks.md)。
+
+已实测 PDF → Codex 讲解 → 章内模拟 → 提示后错误作答 → 学习证据 → 针对性反馈 → 切换会话 → 完整重启。后续仍属于 Slice 4 的待验收范围包括上游复杂载荷兼容、独立诊断与模块考试、知识库目录、三套复习策略、跨 Profile 和完整长篇教材实测。未启动 Slice 5。

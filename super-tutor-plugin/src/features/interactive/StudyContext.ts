@@ -74,7 +74,7 @@ export class StudyContext {
     };
   }
 
-  async capture(file: TFile, range?: { start: number; text: string }): Promise<EvidenceRef> {
+  async capture(file: TFile, range?: { start: number; text: string; pdfPage?: number }): Promise<EvidenceRef> {
     const path = file.path;
     let excerpt: string;
     let contentDigest: string;
@@ -84,7 +84,7 @@ export class StudyContext {
     if (file.extension === 'pdf') {
       const visible = this.app.workspace.getLeavesOfType('pdf').find(leaf => leaf.getViewState().state?.file === path);
       const view = visible ? await this.access.pdf(path) : undefined;
-      pageIndex = view?.page ?? 1;
+      pageIndex = range?.pdfPage ?? view?.page ?? 1;
       const data = await this.app.vault.readBinary(file);
       contentDigest = createHash('sha256').update(new Uint8Array(data)).digest('hex');
       const pdf = await loadPdfJs() as { getDocument(data: {data: ArrayBuffer; isEvalSupported: false}): {promise: Promise<PdfDocument>} };
@@ -92,8 +92,9 @@ export class StudyContext {
       try {
         const page = await document.getPage(pageIndex);
         const text = (await page.getTextContent()).items.map(item => item.str ?? '').join(' ').trim();
-        if (view?.selectedText && !verifiedQuote(text, view.selectedText)) throw new Error(t('study.invalidSource'));
-        excerpt = (view?.selectedText ?? text).slice(0, 1200);
+        const selected = range?.text ?? view?.selectedText;
+        if (selected && !verifiedQuote(text, selected)) throw new Error(t('study.invalidSource'));
+        excerpt = (selected ?? text).slice(0, 1200);
       } finally { await document.destroy(); }
     } else {
       const text = await this.app.vault.read(file);

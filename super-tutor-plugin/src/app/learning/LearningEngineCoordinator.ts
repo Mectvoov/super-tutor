@@ -192,7 +192,7 @@ export class LearningEngineCoordinator {
           `Design a structured curriculum JSON array of at most ${maxModules} modules for "${goal.title}".`,
           `Goal description: ${goal.description}`,
           sources.length > 0
-            ? `Sources:\n${sources.map(s => `[${s.id}] ${s.title}: ${s.content.slice(0, 600)}`).join('\n')}`
+            ? `Sources:\n${sources.map(s => `[${s.id}] ${s.title}: ${(s.content ?? '').slice(0, 600)}`).join('\n')}`
             : '',
           'Return ONLY a JSON array of LearningModule objects: [{"id","order","title","description","objectives":[{"id","title","description","knowledgeType":"MEMORY|CONCEPT|PROCEDURE|DESIGN","prerequisiteIds":[],"topicSourceIds":[],"requiredVisualTasks":[]}]}].',
         ].filter(Boolean).join('\n\n');

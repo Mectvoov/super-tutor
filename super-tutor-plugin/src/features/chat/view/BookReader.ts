@@ -178,7 +178,12 @@ export class BookReader {
             summary.setText([topicInfo.goal.title, '证据 ' + result.evidence, '提示 ' + result.hints,
               ...result.errors, next?.action, next?.objective?.title].filter(Boolean).join(' · '));
           };
-          body.addEventListener('st-assessed', () => queueMicrotask(refresh));
+          body.addEventListener('st-assessed', () => queueMicrotask(() => {
+            refresh();
+            body.querySelectorAll('details.st-book-block-progress').forEach(node => {
+              node.dispatchEvent(new CustomEvent('st-book-progress-refresh'));
+            });
+          }));
           refresh();
           button('关联当前路径', () => {
             (state.topics ??= {})[index] = topicId;
@@ -387,7 +392,7 @@ export class BookReader {
                   owner: { message: studyKey(key, String(index)), session, profile } }, component));
               };
               if (scoped.kind !== 'quiz' || !grounded || !topicId) {
-                if (scoped.kind === 'quiz') el.createEl('small', { text: '未绑定来源' });
+                if (scoped.kind === 'quiz' && !topicId) el.createEl('small', { text: '未绑定来源' });
                 attach();
                 return;
               }

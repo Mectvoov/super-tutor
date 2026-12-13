@@ -147,7 +147,7 @@ export function capTopicSources(sources: readonly TopicSource[]): TopicSource[] 
   for (const src of sources.slice(0, MAX_TOPIC_SOURCES)) {
     const remaining = MAX_TOTAL_SOURCE_CHARS - totalChars;
     if (remaining <= 0) break;
-    const text = src.content.slice(0, Math.min(MAX_CHARS_PER_SOURCE, remaining));
+    const text = (src.content ?? '').slice(0, Math.min(MAX_CHARS_PER_SOURCE, remaining));
     totalChars += text.length;
     capped.push({ ...src, content: text });
   }

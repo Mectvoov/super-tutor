@@ -46,5 +46,7 @@
   width: 100%;
   min-height: 8em;
   border: 1px solid var(--background-modifier-border);
-  background: white;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  color: var(--text-normal);
 }

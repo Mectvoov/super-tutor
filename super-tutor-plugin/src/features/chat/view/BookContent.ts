@@ -120,7 +120,7 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
       el.createEl('small', { text: `${lang} · ${lines} lines` });
       el.createEl('pre').createEl('code', { text: content });
       const bar = el.createDiv({ cls: 'st-book-actions' });
-      const status = el.createEl('small');
+      const status = el.createEl('small', { attr: { role: 'status', 'aria-live': 'polite' } });
       action(bar, 'Copy code', () => {
         void navigator.clipboard.writeText(content)
           .then(() => status.setText('Copied'))
@@ -187,22 +187,29 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
 
     case 'progress': {
       const summaryEl = show('');
+      summaryEl.setAttribute('role', 'status');
+      summaryEl.setAttribute('aria-live', 'polite');
       const listEl = el.createDiv({ cls: 'st-book-progress-list' });
       const renderSnapshot = () => {
         listEl.empty();
         const snapshot = api.dashboard?.();
         if (!snapshot) {
-          summaryEl.setText(api.progress());
+          summaryEl.setText(api.progress() || 'Select a learning path to view live mastery and review progress.');
           return;
         }
         summaryEl.setText(formatProgressDashboardSummary(snapshot));
         for (const row of snapshot.kpRows) {
           const badge = row.status === 'mastered' ? '[MASTERED]' : row.status === 'in_progress' ? '[IN PROGRESS]' : '[NOT STARTED]';
-          listEl.createDiv({ text: `${badge} ${row.title} (${row.knowledgeType}) — ${row.scorePct}%` });
+          listEl.createDiv({
+            cls: `st-book-progress-row st-book-status-${row.status}`,
+            text: `${badge} ${row.title} (${row.knowledgeType}) — ${row.scorePct}%`,
+          });
         }
       };
+      details.addEventListener('st-book-progress-refresh', renderSnapshot);
       renderSnapshot();
-      action(el, 'Refresh learning evidence', renderSnapshot);
+      const bar = el.createDiv({ cls: 'st-book-actions' });
+      action(bar, 'Refresh learning evidence', renderSnapshot);
       break;
     }
 
@@ -298,7 +305,7 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
       if (layers.length === 0) break;
       let revealed = Math.max(0, Math.min(layers.length, Number(api.get('revealed')) || (api.get('answer') === '1' ? layers.length : 0)));
       const layerHost = el.createDiv({ cls: 'st-book-deep-dive-layers' });
-      const statusEl = el.createEl('small');
+      const statusEl = el.createEl('small', { attr: { role: 'status', 'aria-live': 'polite' } });
       const bar = el.createDiv({ cls: 'st-book-actions' });
       const renderLayers = () => {
         layerHost.empty();
@@ -356,6 +363,7 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
         deckEl.empty();
         const summary = summarizeFlashcardDeck(cards, progressMap);
         deckEl.createEl('small', {
+          attr: { role: 'status', 'aria-live': 'polite' },
           text: `Cards: ${summary.total} · Reviewed: ${summary.reviewed} · Remembered: ${summary.remembered} · Needs review: ${summary.needsReview}`,
         });
         const visible = filterMissed
@@ -381,13 +389,15 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
         deckEl.createDiv({
           text: `Card ${currentIdx + 1}/${visible.length}${progress ? ` · Streak ${progress.streak} · Next interval ${progress.intervalDays}d` : ' · New'}`,
         });
-        deckEl.createEl('strong', { text: card.front });
+        const face = deckEl.createDiv({ cls: 'st-book-flashcard-face' });
+        face.createEl('strong', { text: card.front });
         if (card.hint && !flipped) {
-          const hintEl = deckEl.createEl('small');
-          action(deckEl, 'Show hint', () => hintEl.setText(`Hint: ${card.hint}`));
+          const hintEl = face.createEl('small');
+          const hintBar = face.createDiv({ cls: 'st-book-actions' });
+          action(hintBar, 'Show hint', () => hintEl.setText(`Hint: ${card.hint}`));
         }
         if (flipped) {
-          deckEl.createEl('p', { text: card.back });
+          face.createEl('p', { text: card.back });
         }
         const bar = deckEl.createDiv({ cls: 'st-book-actions' });
         action(bar, flipped ? 'Hide answer' : 'Reveal answer', () => {
@@ -449,13 +459,17 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
         const nav = host.createDiv({ cls: 'st-book-actions' });
         steps.forEach((step, idx) => {
           const mark = completed.has(idx) ? '✓ ' : '';
-          action(nav, `${mark}${idx + 1}. ${step.label}`, () => {
+          const btn = action(nav, `${mark}${idx + 1}. ${step.label}`, () => {
             current = idx;
             quizMode = false;
             quizFeedback = '';
             api.put('item', String(current));
             renderTimeline();
           });
+          if (idx === current) {
+            btn.addClass('is-active');
+            btn.setAttribute('aria-current', 'step');
+          }
         });
         const step = steps[current];
         host.createEl('strong', { text: step.date ? `${step.date} — ${step.label}` : step.label });
@@ -538,11 +552,14 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
         const nodeBar = host.createDiv({ cls: 'st-book-actions' });
         for (const node of graph.nodes) {
           const badge = node.mastery === 'mastered' ? '✓ ' : node.mastery === 'in_progress' ? '◐ ' : '';
-          action(nodeBar, `${badge}${node.label}`, () => {
+          const btn = action(nodeBar, `${badge}${node.label}`, () => {
             selectedId = node.id;
             api.put('graph_selected', selectedId);
             renderGraph();
           });
+          const isSelected = node.id === selectedId;
+          btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+          if (isSelected) btn.addClass('is-active');
         }
         const activeNode = graph.nodes.find(n => n.id === selectedId) ?? graph.nodes[0];
         const detail = host.createDiv({ cls: 'st-book-concept-detail' });
@@ -598,11 +615,15 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
         host.createEl('small', { text: `Sections read: ${done.size}/${items.length}` });
         const nav = host.createDiv({ cls: 'st-book-actions' });
         items.forEach((item, i) => {
-          action(nav, `${done.has(i) ? '✓ ' : ''}${item.title}`, () => {
+          const btn = action(nav, `${done.has(i) ? '✓ ' : ''}${item.title}`, () => {
             current = i;
             api.put('item', String(i));
             renderOutline();
           });
+          if (i === current) {
+            btn.addClass('is-active');
+            btn.setAttribute('aria-current', 'page');
+          }
         });
         const active = items[current];
         host.createEl('strong', { text: active.title });

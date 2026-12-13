@@ -22,6 +22,7 @@ interface Reading {
   notes: Record<string, string>;
   flags: Record<string, string>;
   additions?: Record<string, BookBlock[]>;
+  topics?: Record<string, string>;
 }
 
 export class BookReader {
@@ -145,6 +146,34 @@ export class BookReader {
         body.onmouseup = remember;
         body.onkeyup = remember;
         const sessionId = this.session();
+        const topicId = this.topic();
+        const topicInfo = this.services.learningManagement?.listTopics().find(t => t.id === topicId);
+        if (topicInfo) {
+          const summary = this.pane.createDiv();
+          const refresh = () => {
+            const result = this.port.inspect(topicId);
+            const next = this.services.learningManagement?.getNextObjective(topicId);
+            summary.setText([topicInfo.goal.title, '证据 ' + result.evidence, '提示 ' + result.hints,
+              ...result.errors, next?.action, next?.objective?.title].filter(Boolean).join(' · '));
+          };
+          body.addEventListener('st-assessed', () => queueMicrotask(refresh));
+          refresh();
+          button('关联当前路径', () => {
+            (state.topics ??= {})[index] = topicId;
+            save();
+            render(index);
+          });
+          button('定位关联章节', () => {
+            const target = Object.entries(state.topics ?? {}).find(([, topic]) => topic === topicId);
+            if (target && pages[Number(target[0])]) render(Number(target[0]));
+            else status.setText('当前路径尚未关联章节');
+          });
+        }
+        if (file && topicId) button('本节练习', () => {
+          const list = ((state.additions ??= {})[index] ??= []);
+          list.push({ id: crypto.randomUUID(), type: 'quiz', title: page.title, content: page.body.slice(0, 180) });
+          render(index);
+        });
         const profileId = this.services.platformManagement?.getActiveProfile().id ?? 'default';
         const active = () => !!sessionId && this.session() === sessionId && epoch === this.epoch && this.component === component
           && studyKey(this.services.platformManagement?.getActiveProfile().id ?? 'default', sessionId) === this.scope;
@@ -223,8 +252,25 @@ export class BookReader {
               const session = this.session();
               const profile = this.services.platformManagement?.getActiveProfile().id ?? 'default';
               if (!session || !this.port.bookRuntime || studyKey(profile, session) !== this.scope) return;
-              const scoped = { ...surface, id: studyKey(prefix, JSON.stringify(surface), this.topic()) };
-              component.register(this.port.bookRuntime.mount(el, { surface: scoped, owner: { message: key, session, profile } }, component));
+              const runtime = this.port.bookRuntime;
+              const scoped = { ...surface, id: studyKey(prefix, JSON.stringify(surface), topicId) };
+              const attach = () => {
+                if (!active()) return;
+                component.register(runtime.mount(el, { surface: scoped,
+                  owner: { message: studyKey(key, String(index)), session, profile } }, component));
+              };
+              if (scoped.kind !== 'quiz' || !file || !topicId) { attach(); return; }
+              scoped.topicId = topicId;
+              const prepare = async () => {
+                const previous = await this.port.study.load(studyKey(profile, session, surface.id));
+                const source = previous?.source?.sourcePath === file.path && previous.topic === topicId
+                  && page.body.includes(previous.source.excerpt) ? previous.source
+                  : await this.port.study.capture(file, { start: page.start, text: page.body });
+                if (!active() || await this.port.study.status(source) !== 'valid') throw new Error();
+                await this.port.study.save(studyKey(profile, session, scoped.id), { source, topic: topicId, excerpt: '' });
+                attach();
+              };
+              void prepare().catch(() => el.setText('章节来源不可验证，请重新打开教材。'));
             },
           });
         }

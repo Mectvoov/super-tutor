@@ -19,3 +19,5 @@ BookRegistry maps each type to a controller. Six guided types lack matching case
 4.3 adds 19 disclosure and controller routes. 40 registry and DOM cases passed. Surface mounts are spies in DOM tests. Only validated SurfaceProtocol payloads execute. Video and image paths are vault-local.
 
 4.4 adds range verification, nine tutor intents and append-only approval. 42 regression cases passed. Generated content is personal and the original remains unchanged.
+
+4.5 links path and chapter, scopes surface identifiers and validates source before mounting quizzes. 44 related tests including Phase7 and TypeScript passed. This does not establish full rubric or SRS coverage.

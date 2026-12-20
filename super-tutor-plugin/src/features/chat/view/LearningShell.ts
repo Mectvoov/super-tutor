@@ -27,6 +27,7 @@ export class LearningShell {
   private readonly collapsed = new Set<Side>();
   private selected: Region = 'chat';
   private companion: Region = 'interactive';
+  private interactiveExpanded = false;
   private width = 0;
 
   constructor(private readonly container: HTMLElement, private readonly save: () => void) {
@@ -71,6 +72,7 @@ export class LearningShell {
 
   getState(): Record<string, unknown> {
     return { version: 1, selected: this.selected, companion: this.companion,
+      interactiveExpanded: this.interactiveExpanded,
       collapsed: [...this.collapsed], widths: { ...this.widths } };
   }
 
@@ -80,6 +82,7 @@ export class LearningShell {
     if (state.version !== 1) return;
     if (isRegion(state.selected)) this.selected = state.selected;
     if (isRegion(state.companion)) this.companion = state.companion;
+    this.interactiveExpanded = state.interactiveExpanded === true;
     const widths = state.widths as Record<string, unknown> | undefined;
     this.collapsed.clear();
     for (const key of sides) {
@@ -90,6 +93,20 @@ export class LearningShell {
       }
     }
     this.render();
+  }
+
+  isInteractiveExpanded(): boolean {
+    return this.interactiveExpanded;
+  }
+
+  setInteractiveExpanded(expanded: boolean): void {
+    this.interactiveExpanded = expanded;
+    if (expanded) {
+      this.selected = this.companion = 'interactive';
+      this.collapsed.delete('interactive');
+    }
+    this.render();
+    this.save();
   }
 
   showTutor(): void {
@@ -126,6 +143,7 @@ export class LearningShell {
   }
 
   private choose(key: Region): void {
+    this.interactiveExpanded = false;
     this.selected = key;
     if (this.width >= 1100) {
       if (key === 'chat') {
@@ -147,6 +165,7 @@ export class LearningShell {
   }
 
   private visible(key: Region): boolean {
+    if (this.interactiveExpanded) return key === 'interactive';
     if (this.width < 700) return key === this.selected;
     if (key === 'chat') return true;
     return this.width < 1100 ? this.companion === key : !this.collapsed.has(key);
@@ -159,6 +178,7 @@ export class LearningShell {
   }
 
   private render(): void {
+    this.root.toggleClass('is-interactive-expanded', this.interactiveExpanded);
     for (const [key, button] of this.buttons) {
       const visible = this.visible(key);
       this[key].hidden = !visible;
@@ -168,7 +188,7 @@ export class LearningShell {
       const limit = this.limit(key);
       const width = Math.min(this.widths[key], limit);
       this[key].style.setProperty('--st-pane-width', `${width}px`);
-      handle.hidden = this.width < 700 || !this.visible(key);
+      handle.hidden = this.interactiveExpanded || this.width < 700 || !this.visible(key);
       handle.setAttribute('aria-valuemax', String(limit));
       handle.setAttribute('aria-valuenow', String(width));
     }

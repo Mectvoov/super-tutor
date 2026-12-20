@@ -490,7 +490,13 @@ export default class ClaudianPlugin extends Plugin {
       this.addCommand({
         id: 'open-knowledge-graph',
         name: 'Open knowledge graph and collaborative mind maps',
-        callback: () => {
+        callback: async () => {
+          try {
+            await this.views.activateView();
+            if (this.views.getView()?.focusKnowledgeGraph()) return;
+          } catch {
+            // Keep the standalone command usable when the workspace cannot mount.
+          }
           new KnowledgeGraphModal(this.app, this.tutorRuntime.services, {
             onOpenLearningDashboard: () => {
               if (this.tutorRuntime.services.learningManagement) {
@@ -498,6 +504,34 @@ export default class ClaudianPlugin extends Plugin {
               }
             },
           }).open();
+        },
+      });
+
+      this.addCommand({
+        id: 'locate-in-knowledge-graph',
+        name: 'Locate active note in knowledge graph',
+        callback: async () => {
+          const active = this.app.workspace.getActiveFile();
+          if (!active) {
+            new Notice('Open a note first to locate it in a knowledge graph.');
+            return;
+          }
+          const profileId = this.tutorRuntime.services.platformManagement?.getActiveProfile().id ?? 'default';
+          const graphs = this.tutorRuntime.services.knowledgeGraph?.listGraphs({ profileId }) ?? [];
+          for (const g of graphs) {
+            const hit = g.nodes.find(n => n.sourcePath === active.path || n.evidenceRefs?.some(r => r.sourcePath === active.path));
+            if (hit) {
+              await this.views.activateView();
+              if (!this.views.getView()?.focusKnowledgeGraph(g.id, hit.id)) {
+                new KnowledgeGraphModal(this.app, this.tutorRuntime.services, {
+                  initialViewState: { activeGraphId: g.id, selectedNodeId: hit.id },
+                }).open();
+              }
+              new Notice(`Located "${hit.label}" in "${g.title}".`);
+              return;
+            }
+          }
+          new Notice(`No knowledge graph node links to "${active.path}" yet.`);
         },
       });
 
@@ -798,6 +832,7 @@ export default class ClaudianPlugin extends Plugin {
       zenMode: this.zenMode,
       projects: domains.projects,
       tutorRuntime: this.tutorRuntime.services,
+      getTeachingContext: conversationId => this.views.getView()?.getTeachingContext(conversationId),
     });
     this.inactiveSessionArchiver = new InactiveSessionArchiver(this.chatHost);
   }

@@ -1,13 +1,20 @@
-import type { App, TFile } from 'obsidian';
+import type { App, Component, TFile } from 'obsidian';
 
 import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
+import {
+  buildTeachingContextBlock,
+  KNOWLEDGE_RELATION_TYPES,
+  tracePrerequisiteAncestors,
+} from '@/core/knowledge/KnowledgeGraphModels';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
 import type { InteractiveSurfaceRuntime } from '@/features/interactive/InteractiveSurfaceRuntime';
 import { KnowledgeGraphModal } from '@/features/interactive/KnowledgeGraphModal';
+import { KnowledgeGraphPanel, type KnowledgeGraphViewState } from '@/features/interactive/KnowledgeGraphPanel';
 import { lessonRequest } from '@/features/interactive/lessonEvidence';
 import { type StudyContext, studyKey } from '@/features/interactive/StudyContext';
 import { t } from '@/i18n/i18n';
 
+import type { BookGraphControls } from './BookContent';
 import { BookReader } from './BookReader';
 import { restoreTopic } from './learningSelection';
 import { LearningShell } from './LearningShell';
@@ -23,6 +30,19 @@ export interface LearningWorkspacePort {
 }
 
 export class LearningWorkspace {
+  private panel?: KnowledgeGraphPanel;
+  private readonly graphHost: HTMLElement;
+  private readonly readerHost: HTMLElement;
+  private readonly dockHost: HTMLElement;
+  private readonly dockTab: HTMLButtonElement;
+  private readonly expandBtn: HTMLButtonElement;
+  private readonly selectionListeners = new Set<() => void>();
+  private graphId?: string;
+  private nodeId?: string;
+  private graphScope = '';
+  private savedGraphView?: Partial<KnowledgeGraphViewState>;
+  private returnChapter?: { readonly id: string; readonly page: number; readonly label: string };
+  private exploredNodeLabels: string[] = [];
   private readonly reader: BookReader;
   readonly shell: LearningShell;
   private suspended = false;
@@ -79,15 +99,7 @@ export class LearningWorkspace {
     materials.createEl('button', { text: t('study.manage'), attr: { type: 'button' } }).onclick = () => port.dashboard();
     if (services.knowledgeGraph) {
       materials.createEl('button', { text: 'Knowledge graph & mind map', attr: { type: 'button' } }).onclick = () => {
-        new KnowledgeGraphModal(app, services, {
-          activeTopicId: this.topicId || undefined,
-          sessionId: this.session(),
-          onSendToTutor: async (prompt: string) => {
-            const sid = this.session();
-            if (sid) await port.send(sid, prompt);
-          },
-          onOpenLearningDashboard: () => port.dashboard(),
-        }).open();
+        this.focusKnowledgeGraph();
       };
     }
     label(t('study.material'));
@@ -118,12 +130,24 @@ export class LearningWorkspace {
     this.send = materials.createEl('button', { cls: 'mod-cta', text: t('study.teach'), attr: { type: 'button' } });
     this.send.onclick = () => { void this.start(); };
     this.status = materials.createDiv({ attr: { role: 'status' } });
-    this.placeholder = interactive.createEl('p', { text: t('study.expand') });
-    this.reader = new BookReader(app, services, port, materials, interactive, this.session, () => this.topicId, () => {
-      this.returnPanel();
+    const modes = interactive.createDiv({ cls: 'st-kg-toolbar' });
+    this.readerHost = interactive.createDiv({ cls: 'st-reader-host' });
+    this.graphHost = interactive.createDiv({ cls: 'st-kg-panel' });
+    this.dockHost = interactive.createDiv({ cls: 'st-dock-host' });
+    this.placeholder = this.readerHost.createEl('p', { text: t('study.expand') });
+    modes.createEl('button', { text: 'Reader' }).onclick = () => this.showMode(this.readerHost);
+    if (services.knowledgeGraph) {
+      modes.createEl('button', { text: 'Knowledge graph' }).onclick = () => this.focusKnowledgeGraph();
+    }
+    this.dockTab = modes.createEl('button', { text: 'Active surface' });
+    this.dockTab.onclick = () => this.showMode(this.dockHost);
+    this.expandBtn = modes.createEl('button', { text: this.shell.isInteractiveExpanded() ? 'Restore' : 'Expand', attr: { type: 'button' } });
+    this.expandBtn.onclick = () => this.toggleInteractiveExpand();
+    this.dockTab.hidden = this.graphHost.hidden = this.dockHost.hidden = true;
+    this.reader = new BookReader(app, services, port, materials, this.readerHost, this.session, () => this.topicId, () => {
       this.placeholder.hidden = true;
-      this.shell.showInteractive();
-    });
+      this.showMode(this.readerHost);
+    }, component => this.bookGraphs(component));
     this.shell.chat.addEventListener('st-dock', event => {
       const panel = event.target;
       if (!(panel instanceof HTMLElement) || !panel.hasClass('super-tutor-interactive-surface')) return;
@@ -135,22 +159,220 @@ export class LearningWorkspace {
       this.saveDraft();
       panel.addClass('st-study-docked');
       this.active = panel;
-      this.placeholder.hidden = true;
-      interactive.createEl('button', { text: t('study.back'), attr: { type: 'button' } }).onclick = () => {
+      this.dockTab.hidden = false;
+      this.dockHost.createEl('button', { text: t('study.back'), attr: { type: 'button' } }).onclick = () => {
         this.expanded = undefined;
         this.saveDraft();
         this.returnPanel();
         this.shell.showTutor();
       };
-      interactive.appendChild(panel);
-      this.shell.showInteractive();
+      this.dockHost.appendChild(panel);
+      this.showMode(this.dockHost);
     });
     this.shell.chat.addEventListener('st-ready', () => queueMicrotask(() => this.restorePanel()));
     interactive.addEventListener('st-release', () => this.returnPanel());
     for (const region of [this.shell.chat, interactive]) {
-      region.addEventListener('st-assessed', () => this.renderContext());
+      region.addEventListener('st-assessed', () => {
+        this.renderContext();
+        this.panel?.refresh();
+      });
     }
     this.refresh();
+  }
+
+  private toggleInteractiveExpand(): void {
+    const next = !this.shell.isInteractiveExpanded();
+    this.shell.setInteractiveExpanded(next);
+    this.expandBtn.setText(next ? 'Restore' : 'Expand');
+    this.panel?.updateChrome({ isExpanded: next });
+  }
+
+  private showMode(host: HTMLElement): void {
+    for (const pane of [this.readerHost, this.graphHost, this.dockHost]) pane.hidden = pane !== host;
+    this.shell.showInteractive();
+  }
+
+  getTeachingContext(conversationId?: string | null): string | undefined {
+    const kg = this.services.knowledgeGraph;
+    if (!kg || this.suspended || !this.graphId) return undefined;
+    if (conversationId !== undefined && conversationId !== this.session()) return undefined;
+    const doc = kg.getGraph(this.graphId);
+    if (!doc) return undefined;
+    const selectedNode = this.nodeId ? doc.nodes.find(n => n.id === this.nodeId) : undefined;
+    const overlay = kg.getMasteryOverlay(doc.id);
+    const prerequisites = selectedNode ? tracePrerequisiteAncestors(doc, selectedNode.id).map(n => n.label) : undefined;
+    const lm = this.services.learningManagement;
+    const topicId = selectedNode?.topicId ?? doc.topicId ?? (this.topicId || undefined);
+    const topic = topicId ? lm?.listTopics().find(t => t.id === topicId) : undefined;
+    const decision = topicId && topic ? lm?.getNextObjective(topicId) : undefined;
+    const inspected = topicId && topic ? this.port.inspect(topicId) : undefined;
+    const dueReviewCount = topicId && topic ? lm?.listAdaptiveReviewQueue(topicId).length : undefined;
+    return buildTeachingContextBlock({
+      graph: doc,
+      selectedNode,
+      exploredLabels: this.exploredNodeLabels,
+      prerequisites,
+      mastery: selectedNode ? overlay.get(selectedNode.id) ?? null : null,
+      recentErrors: inspected?.errors,
+      learningPathGoal: topic?.goal.title,
+      nextObjectiveTitle: decision?.objective?.title,
+      dueReviewCount,
+      lastPracticeSummary: inspected?.last
+        ? `${inspected.last.result ?? 'ungraded'} (${inspected.last.independent && !inspected.last.hintsUsed ? 'independent' : 'assisted'})`
+        : undefined,
+    });
+  }
+
+  private syncGraph(): void {
+    if (!this.services.knowledgeGraph || this.suspended) return;
+    const key = JSON.stringify([this.scope, this.topicId]);
+    if (key === this.graphScope) return;
+    this.graphScope = key;
+    this.panel?.dispose();
+    this.graphId = this.nodeId = undefined;
+    if (this.savedGraphView && this.topicId) {
+      const prevDoc = this.savedGraphView.activeGraphId ? this.services.knowledgeGraph.getGraph(this.savedGraphView.activeGraphId) : undefined;
+      if (prevDoc && prevDoc.topicId && prevDoc.topicId !== this.topicId) this.savedGraphView = undefined;
+    }
+    this.panel = new KnowledgeGraphPanel(this.app, this.services, this.graphHost, {
+      embedded: true,
+      isExpanded: this.shell.isInteractiveExpanded(),
+      activeTopicId: this.topicId || undefined,
+      sessionId: this.session(),
+      study: this.port.study,
+      initialViewState: this.savedGraphView,
+      returnChapterLabel: this.returnChapter?.label,
+      onReturnToChapter: () => {
+        if (!this.returnChapter) return;
+        const target = this.returnChapter;
+        this.returnChapter = undefined;
+        this.panel?.updateChrome({ returnChapterLabel: undefined });
+        this.reader.openLocation(target.id, target.page);
+        this.showMode(this.readerHost);
+      },
+      onOpenBookChapter: (bookId, pageIndex) => {
+        this.reader.openLocation(bookId, pageIndex ?? 0);
+        this.showMode(this.readerHost);
+      },
+      onToggleExpand: () => this.toggleInteractiveExpand(),
+      onPopOut: state => {
+        this.savedGraphView = state;
+        new KnowledgeGraphModal(this.app, this.services, {
+          initialViewState: state,
+          activeTopicId: this.topicId || undefined,
+          sessionId: this.session(),
+          study: this.port.study,
+          getConversationExcerpt: async () => (this.session() ? (await this.port.latestBookReply?.(this.session()!)) ?? '' : ''),
+          onSendToTutor: async prompt => {
+            const session = this.session();
+            if (session) await this.port.send(session, prompt);
+          },
+          onOpenLearningDashboard: () => this.port.dashboard(),
+        }).open();
+      },
+      onViewStateChange: state => {
+        this.savedGraphView = state;
+      },
+      getConversationExcerpt: async () => (this.session() ? (await this.port.latestBookReply?.(this.session()!)) ?? '' : ''),
+      onSelection: (graph, node) => {
+        this.graphId = graph;
+        this.nodeId = node;
+        if (graph && node) {
+          const doc = this.services.knowledgeGraph?.getGraph(graph);
+          const label = doc?.nodes.find(n => n.id === node)?.label;
+          if (label && this.exploredNodeLabels.at(-1) !== label) {
+            this.exploredNodeLabels = [...this.exploredNodeLabels.slice(-9), label];
+          }
+        }
+        for (const update of this.selectionListeners) update();
+      },
+      onSendToTutor: async prompt => {
+        const session = this.session();
+        if (session) await this.port.send(session, prompt);
+      },
+      onOpenLearningDashboard: () => this.port.dashboard(),
+    });
+    try {
+      this.panel.mount();
+    } catch (error) {
+      this.panel.dispose();
+      this.panel = undefined;
+      this.graphScope = '';
+      throw error;
+    }
+  }
+
+  focusKnowledgeGraph(graphId?: string, nodeId?: string): boolean {
+    if (this.suspended || !this.services.knowledgeGraph) return false;
+    this.refresh();
+    this.syncGraph();
+    if (!this.panel) return false;
+    if (graphId) this.panel.focusGraph(graphId, nodeId);
+    this.showMode(this.graphHost);
+    return true;
+  }
+
+  private bookGraphs(component: Component): BookGraphControls {
+    const kg = this.services.knowledgeGraph;
+    if (!kg) return {};
+    const scope = this.scope;
+    const profileId = this.services.platformManagement?.getActiveProfile().id ?? 'default';
+    const current = () => scope === this.scope && scope === this.currentScope() && !this.suspended;
+    const resolve = (id?: string, linkedId?: string) => {
+      if (!current()) return;
+      const explicit = id && kg.getGraph(id);
+      if (explicit && explicit.profileId === profileId) return explicit;
+      const linked = linkedId && kg.getGraph(linkedId);
+      if (linked && linked.profileId === profileId && (linked.topicId ?? '') === this.topicId) return linked;
+      if (!this.topicId) return;
+      const docs = kg.listGraphs({ profileId, topicId: this.topicId });
+      return docs.find(doc => doc.id === this.graphId) ?? docs[0];
+    };
+    return {
+      knowledgeGraph: (id, linkedId) => {
+        const doc = resolve(id, linkedId);
+        if (doc) return { doc, overlay: kg.getMasteryOverlay(doc.id),
+          selectedNodeId: this.graphId === doc.id ? this.nodeId : undefined };
+      },
+      subscribeGraph: listener => {
+        this.selectionListeners.add(listener);
+        component.register(() => this.selectionListeners.delete(listener));
+        component.register(kg.subscribe(() => { if (current()) listener(); }));
+      },
+      onSelectGraphNode: (id, node) => {
+        if (current()) this.panel?.focusGraph(id, node);
+      },
+      openInKnowledgeGraph: async ({ graphId, nodeId, seedFromBlock: seed }) => {
+        if (!current()) return;
+        const key = this.graphScope;
+        let doc = resolve(graphId);
+        if (!doc && seed) {
+          const now = new Date().toISOString();
+          doc = await kg.createGraph({
+            profileId, topicId: this.topicId || undefined, sessionId: this.session() ?? undefined,
+            mode: 'knowledge_graph', title: seed.title,
+            nodes: seed.nodes.map((node, i) => ({
+              id: node.id, label: node.label, summary: node.description, kind: 'concept',
+              x: 100 + i % 4 * 190, y: 70 + Math.floor(i / 4) * 100,
+              provenance: 'ai_inferred', createdAt: now, updatedAt: now,
+            })),
+            edges: seed.edges.map(edge => ({
+              id: crypto.randomUUID(), from: edge.from, to: edge.to,
+              relation: KNOWLEDGE_RELATION_TYPES.find(type => type === edge.relation) ?? 'related',
+              label: edge.relation, provenance: 'ai_inferred',
+            })),
+          });
+        }
+        if (!doc || !current() || key !== this.graphScope) return;
+        const loc = this.reader.currentLocation();
+        if (loc) {
+          this.returnChapter = loc;
+          this.panel?.updateChrome({ returnChapterLabel: loc.label });
+        }
+        this.focusKnowledgeGraph(doc.id, nodeId);
+        return doc.id;
+      },
+    };
   }
 
   private listFiles(): void {
@@ -270,6 +492,10 @@ export class LearningWorkspace {
 
   suspend(): void {
     this.suspended = true;
+    this.panel?.dispose();
+    this.graphScope = '';
+    this.savedGraphView = undefined;
+    this.returnChapter = undefined;
     this.readRevision++;
     this.revision++;
     this.returnPanel();
@@ -293,15 +519,19 @@ export class LearningWorkspace {
     const scope = this.currentScope();
     if (scope === this.scope) {
       this.restoreSelection();
+      this.syncGraph();
       return;
     }
     this.scope = scope;
     this.material = undefined;
     this.expanded = undefined;
+    this.savedGraphView = undefined;
+    this.returnChapter = undefined;
+    this.exploredNodeLabels = [];
     this.question.value = '';
     const session = this.session();
     this.draftKey = session ? studyKey(this.services.platformManagement?.getActiveProfile().id ?? 'default', session) : undefined;
-    this.reader.bind(this.draftKey ?? '');
+    this.placeholder.hidden = false;
     this.readRevision++;
     this.returnPanel();
     this.files.empty();
@@ -310,6 +540,7 @@ export class LearningWorkspace {
     this.source.empty();
     this.status.empty();
     this.topicId = this.selections.get(scope) ?? '';
+    this.reader.bind(this.draftKey ?? '');
     this.loadPaths();
     this.renderContext();
     this.restoreSelection();
@@ -379,6 +610,7 @@ export class LearningWorkspace {
   }
 
   renderContext(): void {
+    this.syncGraph();
     this.syncSend();
     const revision = ++this.revision;
     const learning = this.services.learningManagement;
@@ -446,12 +678,13 @@ export class LearningWorkspace {
     this.home?.appendChild(this.active);
     this.active = undefined;
     this.home = undefined;
-    const reader = this.shell.interactive.querySelector('.st-reader');
-    this.shell.interactive.replaceChildren(this.placeholder, ...(reader ? [reader] : []));
-    this.placeholder.hidden = false;
+    this.dockHost.empty();
+    if (!this.dockHost.hidden) this.readerHost.hidden = false;
+    this.dockTab.hidden = this.dockHost.hidden = true;
   }
 
   dispose(): void {
+    this.panel?.dispose();
     this.reader.dispose();
     this.readRevision++;
     this.revision++;

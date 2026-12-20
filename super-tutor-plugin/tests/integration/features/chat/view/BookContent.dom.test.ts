@@ -14,9 +14,9 @@ it.each(BOOK_BLOCK_TYPES)('renders and saves disclosure for %s', type => {
   panel.open = false;
   panel.dispatchEvent(new Event('toggle'));
   expect(put).toHaveBeenCalledWith('open', '0');
-  if (type === 'flash_cards') panel.querySelector('button')!.click();
+  if (type === 'flash_cards') Array.from(panel.querySelectorAll('button')).find(button => button.textContent === 'Reveal answer')!.click();
   expect(panel.textContent?.includes('back')).toBe(type === 'flash_cards');
   const interactive = ['interactive', 'figure', 'quiz', 'module_test', 'diagnostic', 'pretest', 'retrieval_practice', 'error_diagnosis'];
   expect(mount).toHaveBeenCalledTimes(interactive.includes(type) ? 1 : 0);
-  expect(Boolean(panel.querySelector('textarea'))).toBe(['text', 'user_note', 'callout'].includes(type));
+  expect(Boolean(panel.querySelector('textarea'))).toBe(['text', 'user_note', 'callout', 'interactive'].includes(type));
 });

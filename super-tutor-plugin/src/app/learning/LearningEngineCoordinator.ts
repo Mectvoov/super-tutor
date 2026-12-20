@@ -467,6 +467,41 @@ export class LearningEngineCoordinator {
     }));
   }
 
+  addObjectiveToTopic(
+    topicId: string,
+    input: {
+      readonly id?: string;
+      readonly title: string;
+      readonly description: string;
+      readonly knowledgeType?: 'CONCEPT' | 'MEMORY' | 'PROCEDURE' | 'DESIGN';
+      readonly prerequisiteIds?: readonly string[];
+      readonly moduleId?: string;
+    },
+  ) {
+    return this.pathStore.addObjectiveToTopic(topicId, input);
+  }
+
+  getKpDiagnostics(topicId: string, kpId: string) {
+    const topic = this.pathStore.getTopic(topicId);
+    if (!topic) return null;
+    const objective = listAllObjectives(topic.modules).find(o => o.id === kpId);
+    if (!objective) return null;
+    const mastery = this.evaluateTopicMastery(topicId).find(m => m.kpId === kpId) ?? null;
+    const attempts = this.ledger.getMasterySamples(topicId, kpId);
+    const errors = this.ledger.listErrors(topicId).filter(e => e.kpId === kpId);
+    const evidence = this.ledger.listEvidence(topicId).filter(e => e.kpId === kpId);
+    const srsState = this.topicRuntime.get(topicId)?.srsStates[kpId] ?? null;
+    return {
+      objective,
+      mastery,
+      attempts,
+      errors,
+      evidenceCount: evidence.length,
+      sources: evidence.flatMap(e => (e.material ? [e.material] : [])).slice(-5),
+      nextReviewAtMs: srsState?.nextReviewAtMs ?? null,
+    };
+  }
+
   async runAdaptiveTurn(
     topicId: string,
     learnerMessage?: string,

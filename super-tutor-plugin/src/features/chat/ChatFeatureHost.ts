@@ -2,6 +2,7 @@ import type { MultiAgentOrchestrator } from '@/core/agents/MultiAgentOrchestrato
 import type {
   BoundedSemanticVerdict,
   DeterministicGradeOutcome,
+  ErrorCategory,
   InteractiveQuestionCard,
 } from '@/core/assessment/DeterministicGrader';
 import type { CapabilityRegistry } from '@/core/capabilities/CapabilityRegistry';
@@ -20,10 +21,11 @@ import type { KnowledgeScopePolicy } from '@/core/knowledge/ScopePolicy';
 import type {
   CurriculumDraft,
   LearningGoal,
+  LearningObjective,
   LearningTopic,
   TopicSource,
 } from '@/core/learning/CurriculumModels';
-import type { MasteryEvaluation } from '@/core/learning/MasteryEngine';
+import type { MasteryAttemptSample, MasteryEvaluation } from '@/core/learning/MasteryEngine';
 import type { NextObjectiveDecision } from '@/core/learning/TutorPolicy';
 import type {
   ConsolidationMode,
@@ -304,6 +306,14 @@ export interface TutorKnowledgeManagementPort {
     readonly warning?: string;
   }>;
   verifyEvidence(evidenceId: string): Promise<EvidenceVerificationResult>;
+  verifyEvidenceRef?(ref: EvidenceRef): Promise<EvidenceVerificationResult>;
+  registerSourceEvidence?(ref: EvidenceRef): EvidenceRef;
+  registerPdfEvidence?(input: {
+    readonly sourcePath: string;
+    readonly pageIndex: number;
+    readonly excerpt: string;
+    readonly selection?: string;
+  }): { readonly ref: EvidenceRef; readonly deduplicated: boolean };
 }
 
 export interface TutorPracticeQuestionSummary {
@@ -329,8 +339,49 @@ export interface TutorSurfaceGrade {
   readonly mastery?: MasteryEvaluation | null;
 }
 
+export interface TutorKpErrorSummary {
+  readonly errorId: string;
+  readonly attemptId: string;
+  readonly questionId: string;
+  readonly category: ErrorCategory;
+  readonly userAnswer: string;
+  readonly referenceAnswer: string;
+  readonly resolved: boolean;
+  readonly createdAtMs: number;
+}
+
+export interface TutorKpDiagnostics {
+  readonly objective: LearningObjective;
+  readonly mastery: MasteryEvaluation | null;
+  readonly attempts: readonly MasteryAttemptSample[];
+  readonly errors: readonly TutorKpErrorSummary[];
+  readonly evidenceCount: number;
+  readonly sources: readonly EvidenceRef[];
+  readonly nextReviewAtMs: number | null;
+}
+
 export interface TutorLearningManagementPort {
   listTopics(): readonly LearningTopic[];
+  addObjectiveToTopic?(
+    topicId: string,
+    input: {
+      readonly id?: string;
+      readonly title: string;
+      readonly description: string;
+      readonly knowledgeType?: 'CONCEPT' | 'MEMORY' | 'PROCEDURE' | 'DESIGN';
+      readonly prerequisiteIds?: readonly string[];
+      readonly moduleId?: string;
+    },
+  ): Promise<{ readonly topic: LearningTopic; readonly objective: LearningObjective }>;
+  getKpDiagnostics?(topicId: string, kpId: string): TutorKpDiagnostics | null;
+  addNoteFlashcard?(input: {
+    readonly cardId: string;
+    readonly notePath: string;
+    readonly front: string;
+    readonly back: string;
+    readonly tags?: readonly string[];
+  }): Promise<NoteFlashcardItem>;
+  listNoteFlashcards?(onlyDue?: boolean): readonly NoteFlashcardItem[];
   createCurriculumDraft(input: {
     readonly goal: LearningGoal;
     readonly sources: readonly TopicSource[];
@@ -548,6 +599,7 @@ export interface TutorRuntimeServices {
 /** Application capabilities chat needs on top of the feature-neutral `FeatureHost`. */
 export interface ChatFeatureHost extends FeatureHost {
   readonly restrictNativeTools?: boolean;
+  getTeachingContext?(conversationId: string | null): string | undefined;
   readonly tutorRuntime?: TutorRuntimeServices;
   /** Advances when vault skills change, invalidating provider command caches. */
   getAgentSkillResourceGeneration(): number;

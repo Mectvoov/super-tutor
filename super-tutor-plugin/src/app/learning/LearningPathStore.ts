@@ -194,6 +194,67 @@ export class LearningPathStore {
     return updated;
   }
 
+  /** Appends a knowledge objective to an existing topic using CAS revision + DAG validation. */
+  async addObjectiveToTopic(
+    topicId: string,
+    input: {
+      readonly id?: string;
+      readonly title: string;
+      readonly description: string;
+      readonly knowledgeType?: KnowledgeType;
+      readonly prerequisiteIds?: readonly string[];
+      readonly moduleId?: string;
+    },
+  ): Promise<{ readonly topic: LearningTopic; readonly objective: LearningObjective }> {
+    const topic = this.topics.get(topicId);
+    if (!topic) throw new Error(`Learning topic "${topicId}" not found.`);
+    const cleanTitle = input.title.trim().slice(0, 140);
+    if (!cleanTitle) throw new Error('Objective title is required.');
+
+    const existingIds = new Set(topic.modules.flatMap(m => m.objectives.map(o => o.id)));
+    const rawId = input.id?.trim() || `kp_${Date.now().toString(36)}`;
+    let kpId = rawId.slice(0, 48);
+    let suffix = 2;
+    while (existingIds.has(kpId)) {
+      kpId = `${rawId.slice(0, 42)}_${suffix++}`;
+    }
+
+    const validPrereqs = (input.prerequisiteIds ?? []).filter(id => existingIds.has(id) && id !== kpId);
+    const objective: LearningObjective = {
+      id: kpId,
+      title: cleanTitle,
+      description: input.description.trim().slice(0, 1200) || cleanTitle,
+      knowledgeType: input.knowledgeType ?? 'CONCEPT',
+      prerequisiteIds: validPrereqs,
+      topicSourceIds: [],
+      requiredVisualTasks: [],
+    };
+
+    const targetIdx = input.moduleId
+      ? topic.modules.findIndex(m => m.id === input.moduleId)
+      : topic.modules.length - 1;
+
+    const proposedModules: LearningModule[] = targetIdx >= 0 && topic.modules[targetIdx].objectives.length < MAX_OBJECTIVES_PER_MODULE
+      ? topic.modules.map((mod, idx) =>
+        idx === targetIdx
+          ? { ...mod, objectives: [...mod.objectives, objective] }
+          : mod)
+      : [
+          ...topic.modules,
+          {
+            id: `mod-${topic.modules.length + 1}`,
+            order: topic.modules.length + 1,
+            title: cleanTitle,
+            description: `Added from Knowledge Graph: ${cleanTitle}`,
+            objectives: [objective],
+          },
+        ];
+
+    const preview = await this.previewRevision(topicId, proposedModules);
+    const updated = await this.commitRevision(preview);
+    return { topic: updated, objective };
+  }
+
   private buildDeterministicModules(
     goal: LearningGoal,
     sources: readonly TopicSource[],

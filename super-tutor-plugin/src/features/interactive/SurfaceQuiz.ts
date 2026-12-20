@@ -229,9 +229,10 @@ export function mountQuiz(
     if (mode && (!route?.next || (progress && !progress.feedback))) return;
     let card;
     if (topicId) {
-      const objective = route ? { id: route.next } : learning.getNextObjective(topicId).objective;
+      const pinned = surface.kpId && topicId === surface.topicId ? { id: surface.kpId } : undefined;
+      const objective = pinned ?? (route ? { id: route.next } : learning.getNextObjective(topicId).objective);
       if (!objective) { status.setText('This learning path has no pending objective.'); return; }
-      const usePageSource = !route || route.next === route.anchor;
+      const usePageSource = Boolean(pinned) || !route || route.next === route.anchor;
       const evidence = usePageSource ? await source?.(topicId) : undefined;
       if (signal.aborted || !canAct()) return;
       card = await learning.generateSurfaceQuestion?.(topicId, objective.id, signal, evidence);

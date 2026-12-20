@@ -67,6 +67,15 @@ export class ClaudianView extends ItemView implements ZenModeSource {
   private readonly presentation: ChatPresentationPlacement;
 
   private learning?: LearningWorkspace;
+
+  focusKnowledgeGraph(graphId?: string, nodeId?: string): boolean {
+    return this.learning?.focusKnowledgeGraph(graphId, nodeId) ?? false;
+  }
+
+  getTeachingContext(conversationId?: string | null): string | undefined {
+    return this.learning?.getTeachingContext(conversationId);
+  }
+
   private savedLayout?: unknown;
 
   constructor(leaf: WorkspaceLeaf, plugin: ChatFeatureHost, private readonly studyPort?: LearningWorkspacePort) {

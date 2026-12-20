@@ -58,6 +58,7 @@ export interface ChatFeatureHostDomains extends FeatureHostDomains {
   readonly chatModelSelection: ChatModelSelectionCoordinator;
   readonly conversationLifecycle: ConversationLifecycle;
   readonly zenMode: Pick<ZenModeController, 'register'>;
+  readonly getTeachingContext?: (conversationId: string | null) => string | undefined;
   readonly projects: ProjectService;
   readonly tutorRuntime?: TutorRuntimeServices;
 }
@@ -135,6 +136,10 @@ export class ClaudianChatFeatureHost extends ClaudianFeatureHost implements Chat
 
   getAgentSkillResourceGeneration(): number {
     return this.domains.agentSkills.getGeneration();
+  }
+
+  getTeachingContext(conversationId: string | null): string | undefined {
+    return this.domains.getTeachingContext?.(conversationId);
   }
 
   bindSessionTools(conversationId: string): SessionToolBinding {

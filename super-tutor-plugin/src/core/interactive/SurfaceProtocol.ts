@@ -20,7 +20,7 @@ export interface BoardDrawing {
 type SurfaceBase = { readonly version: 1; readonly id: string; readonly title?: string };
 export type SurfaceDescription = SurfaceBase & (
   | { readonly kind: 'descent'; readonly learningRate?: number; readonly start?: number }
-  | { readonly kind: 'quiz'; readonly mode?: GuidedMode; readonly topicId?: string; readonly subject?: string; readonly hints?: readonly string[] }
+  | { readonly kind: 'quiz'; readonly mode?: GuidedMode; readonly topicId?: string; readonly kpId?: string; readonly subject?: string; readonly hints?: readonly string[] }
   | { readonly kind: 'whiteboard'; readonly nodes?: readonly BoardNode[]; readonly links?: readonly BoardLink[] }
   | { readonly kind: 'mermaid'; readonly diagram: string }
   | { readonly kind: 'chart' | 'simulation'; readonly simulation: Simulation; readonly markup?: string }

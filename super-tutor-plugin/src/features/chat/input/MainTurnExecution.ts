@@ -450,10 +450,14 @@ export class MainTurnExecution {
     const workingDirectory = this.deps.getExecutionCoordinator()?.workingDirectory ?? getChatWorkingDirectory(plugin);
     // Membership and project edits apply from the next submission; a steer joins with the same prompt.
     const conversationId = state.currentConversationId;
-    const sessionInstructions = resolveSessionInstructions(
+    const baseSessionInstructions = resolveSessionInstructions(
       plugin.projects,
       conversationId ? plugin.getConversationSummary(conversationId) : null,
     );
+    const teachingContext = plugin.getTeachingContext?.(conversationId);
+    const sessionInstructions = teachingContext
+      ? [baseSessionInstructions, teachingContext].filter(Boolean).join('\n\n')
+      : baseSessionInstructions;
 
     const submission = this.#captureSubmission(displayContent, request, user, assistant);
     const executionWorkingDirectory = await ProviderRegistry.resolveExecutionWorkingDirectory(plugin.providerHost, providerId, workingDirectory);

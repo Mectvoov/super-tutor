@@ -7,7 +7,7 @@ import type { BookBlock } from '@/core/surfaces/SurfaceModels';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
 import { studyKey } from '@/features/interactive/StudyContext';
 
-import { renderContent } from './BookContent';
+import { type BookGraphControls, renderContent } from './BookContent';
 import { readPages } from './BookSources';
 import type { LearningWorkspacePort } from './LearningWorkspace';
 
@@ -36,17 +36,36 @@ export class BookReader {
   private pending = Promise.resolve();
   private scope = '';
   private reopen?: () => void;
+  private activeLocation?: { readonly id: string; readonly page: number; readonly label: string };
   private readonly menu: HTMLElement;
   private readonly pane: HTMLElement;
 
   constructor(private app: App, private services: TutorRuntimeServices, private port: LearningWorkspacePort,
-    nav: HTMLElement, host: HTMLElement, private session: () => string | null, private topic: () => string, private show: () => void) {
+    nav: HTMLElement, host: HTMLElement, private session: () => string | null, private topic: () => string, private show: () => void,
+    private graphControls?: (component: Component) => BookGraphControls) {
     this.menu = nav.createDiv({ cls: 'st-reader-menu' });
     this.pane = host.createDiv({ cls: 'st-reader' });
   }
 
+  currentLocation(): { readonly id: string; readonly page: number; readonly label: string } | undefined {
+    return this.activeLocation;
+  }
+
+  openLocation(id: string, pageIndex = 0): void {
+    const book = this.services.surfacesManagement?.listBooks().find(b => b.id === id || `book:${b.id}` === id);
+    if (book) {
+      const pages = book.chapters.flatMap(c => c.pages.map(p => ({ title: `${c.title} / ${p.title}`,
+        blocks: p.blocks, start: 0, body: p.blocks.map(b => b.content).join('\n') })));
+      void this.open(`book:${book.id}`, pages, undefined, pageIndex);
+    } else {
+      const file = this.app.vault.getFileByPath(id);
+      if (file && ['pdf', 'epub', 'md'].includes(file.extension)) void this.open(id, [], file, pageIndex);
+    }
+  }
+
   dispose() {
     this.reopen = undefined;
+    this.activeLocation = undefined;
     this.epoch++;
     this.component?.unload();
     this.menu.empty();
@@ -92,7 +111,7 @@ export class BookReader {
 
   refreshTopic() { this.reopen?.(); }
 
-  private async open(id: string, pages: Page[], file?: TFile) {
+  private async open(id: string, pages: Page[], file?: TFile, initialPage?: number) {
     const epoch = ++this.epoch;
     this.component?.unload();
     this.show();
@@ -123,6 +142,7 @@ export class BookReader {
         if (index !== state.page) state.scroll = 0;
         state.page = index;
         const page = pages[index];
+        this.activeLocation = { id, page: index, label: page.title || id };
         this.pane.createEl('small', { text: id + ' · ' + (index + 1) + ' / ' + pages.length });
         const bar = this.pane.createDiv({ cls: 'st-reader-bar' });
         const button = (text: string, action: () => void) => {
@@ -302,6 +322,7 @@ export class BookReader {
               const asset = this.app.vault.getFileByPath(path);
               return asset ? this.app.vault.getResourcePath(asset) : undefined;
             },
+            ...this.graphControls?.(component),
             topic: this.topic,
             progress: () => {
               const info = this.port.inspect(this.topic());
@@ -417,7 +438,7 @@ export class BookReader {
         save();
       };
       this.reopen = () => render(state.page);
-      render(pages[state.page] ? state.page : 0);
+      render(initialPage !== undefined ? Math.max(0, Math.min(pages.length - 1, initialPage)) : pages[state.page] ? state.page : 0);
     } catch {
       if (epoch === this.epoch) this.pane.setText('无法读取教材，请检查文件和阅读记录。');
     }

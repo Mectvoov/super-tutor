@@ -453,6 +453,7 @@ export async function createTutorRuntimeComposition(options: {
     learningEngine,
     learningPathStore,
     tutorModelExecutor,
+    sourceGrounding,
   );
   await knowledgeGraph.load();
 
@@ -703,10 +704,22 @@ export async function createTutorRuntimeComposition(options: {
       return { evidence, warning: res.warning };
     },
     verifyEvidence: (evidenceId) => sourceGrounding.verifyEvidence(evidenceId),
+    verifyEvidenceRef: (ref) => sourceGrounding.verifyEvidence(ref),
+    registerSourceEvidence: (ref) => sourceGrounding.registerLesson(ref),
+    registerPdfEvidence: (pdfInput) => sourceGrounding.registerPdfEvidence(pdfInput),
   };
 
   const learningManagement: TutorLearningManagementPort = {
     listTopics: () => learningEngine.pathStore.listTopics(),
+    addObjectiveToTopic: (topicId, input) => {
+      if (!moduleRegistry.isModuleReady('learning-engine')) {
+        return Promise.reject(new Error('Module "learning-engine" is currently disabled.'));
+      }
+      return learningEngine.addObjectiveToTopic(topicId, input);
+    },
+    getKpDiagnostics: (topicId, kpId) => learningEngine.getKpDiagnostics(topicId, kpId),
+    addNoteFlashcard: (cardInput) => learningEngine.addNoteFlashcard(cardInput),
+    listNoteFlashcards: (onlyDue) => learningEngine.listNoteFlashcards(onlyDue),
     createCurriculumDraft: (input) => {
       if (!moduleRegistry.isModuleReady('learning-engine')) {
         return Promise.reject(new Error('Module "learning-engine" is currently disabled.'));

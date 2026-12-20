@@ -1,3 +1,4 @@
+import type { ConceptGraphModel } from '@/core/interactive/BookBlockBehaviors';
 import {
   buildConceptMermaid,
   buildDeepDivePrompt,
@@ -25,10 +26,26 @@ import {
 } from '@/core/interactive/BookBlockBehaviors';
 import { guidedMode } from '@/core/interactive/GuidedAssessment';
 import { decodeSurface, decodeSurfaceValue, type SurfaceDescription } from '@/core/interactive/SurfaceProtocol';
+import type { KnowledgeGraphDocument, NodeMasteryOverlay } from '@/core/knowledge/KnowledgeGraphModels';
 import { bookContract } from '@/core/surfaces/BookRegistry';
 import type { BookBlock } from '@/core/surfaces/SurfaceModels';
 
-export interface BookContentControls {
+export interface BookGraphControls {
+  knowledgeGraph?(id?: string, linkedId?: string): {
+    doc: KnowledgeGraphDocument;
+    overlay: ReadonlyMap<string, NodeMasteryOverlay>;
+    selectedNodeId?: string;
+  } | undefined;
+  onSelectGraphNode?(graphId: string, nodeId: string): void;
+  openInKnowledgeGraph?(options: {
+    graphId?: string;
+    nodeId?: string;
+    seedFromBlock?: ConceptGraphModel & { title: string };
+  }): Promise<string | undefined>;
+  subscribeGraph?(listener: () => void): void;
+}
+
+export interface BookContentControls extends BookGraphControls {
   get(name: string): string | undefined;
   put(name: string, value: string): void;
   mount(el: HTMLElement, surface: SurfaceDescription): void;
@@ -521,85 +538,134 @@ export function renderContent(parent: HTMLElement, block: BookBlock, api: BookCo
     }
 
     case 'relations': {
-      const graph = normalizeConceptGraph(data, api.topicObjectives?.() ?? []);
-      if (graph.nodes.length === 0) { show(content || 'No concept graph nodes available.'); break; }
-      const visited = parseIndexSet(api.get('graph_visited'));
-      let selectedId = api.get('graph_selected') ?? graph.nodes[0].id;
-      if (!graph.nodes.some(n => n.id === selectedId)) selectedId = graph.nodes[0].id;
-      let showDiagram = api.get('graph_diagram') === '1';
-      let diagramMounted = false;
-      const mermaid = buildConceptMermaid(graph);
-      const host = el.createDiv({ cls: 'st-book-concept-graph' });
-      const diagramHost = el.createDiv({ cls: 'st-book-concept-diagram' });
-      const syncDiagram = () => {
-        diagramHost.hidden = !showDiagram;
-        if (showDiagram && mermaid && !diagramMounted) {
-          diagramMounted = true;
-          api.mount(diagramHost, { version: 1, kind: 'mermaid', id: `graph_${block.id}`, diagram: mermaid });
+      let inline = false;
+      const renderRelations = () => {
+        const id = typeof data.graphId === 'string' ? data.graphId : undefined;
+        const live = api.knowledgeGraph?.(id, api.get('linked_graph'));
+        if (!live && inline) return;
+        inline = !live;
+        el.empty();
+        if (live) {
+          const { doc, overlay, selectedNodeId } = live;
+          const host = el.createDiv({ cls: 'st-book-concept-graph' });
+          host.createEl('strong', { text: doc.title });
+          const labels = new Map(doc.nodes.map(node => [node.id, node.label]));
+          for (const node of doc.nodes) {
+            const row = host.createDiv({ cls: 'st-book-actions' });
+            const button = action(row, node.label, () => api.onSelectGraphNode?.(doc.id, node.id));
+            button.setAttribute('aria-pressed', String(selectedNodeId === node.id));
+            row.createEl('small', { cls: 'st-kg-badge', text: node.provenance });
+            const mastery = overlay.get(node.id);
+            if (mastery) row.createEl('small', { text: Math.round(mastery.score * 100) + '%' });
+            if (selectedNodeId === node.id && node.summary) show(node.summary, row);
+          }
+          for (const edge of doc.edges) {
+            const row = host.createDiv({ text: [labels.get(edge.from), edge.label || edge.relation, labels.get(edge.to)].join(' → ') });
+            row.createEl('small', { cls: 'st-kg-badge', text: edge.provenance });
+          }
+          action(host, 'Open in Knowledge Graph', () => {
+            void api.openInKnowledgeGraph?.({ graphId: doc.id, nodeId: selectedNodeId });
+          });
+          return;
         }
+        renderInline();
       };
+      const renderInline = () => {
+        const graph = normalizeConceptGraph(data, api.topicObjectives?.() ?? []);
+        let selectedId = api.get('graph_selected') ?? graph.nodes[0]?.id;
+        if (api.openInKnowledgeGraph) {
+          const create = action(el, 'Open / Create in Knowledge Graph', () => {
+            create.disabled = true;
+            void api.openInKnowledgeGraph?.({
+              nodeId: selectedId,
+              seedFromBlock: { ...graph, title: block.title || 'Concept graph' },
+            }).then(id => {
+              if (id && el.isConnected) { api.put('linked_graph', id); renderRelations(); }
+            }).catch(() => show('Could not create graph. Check the prerequisite links.'))
+              .finally(() => { create.disabled = false; });
+          });
+        }
+        if (graph.nodes.length === 0) { show(content || 'No concept graph nodes available.'); return; }
+        const visited = parseIndexSet(api.get('graph_visited'));
 
-      const renderGraph = () => {
-        host.empty();
-        const selectedIdx = graph.nodes.findIndex(n => n.id === selectedId);
-        if (selectedIdx >= 0) {
-          visited.add(selectedIdx);
-          api.put('graph_visited', serializeIndexSet(visited));
-        }
-        host.createEl('small', {
-          text: `Concepts: ${graph.nodes.length} · Links: ${graph.edges.length} · Explored: ${visited.size}/${graph.nodes.length}`,
-        });
-        const nodeBar = host.createDiv({ cls: 'st-book-actions' });
-        for (const node of graph.nodes) {
-          const badge = node.mastery === 'mastered' ? '✓ ' : node.mastery === 'in_progress' ? '◐ ' : '';
-          const btn = action(nodeBar, `${badge}${node.label}`, () => {
-            selectedId = node.id;
-            api.put('graph_selected', selectedId);
-            renderGraph();
+        if (!graph.nodes.some(n => n.id === selectedId)) selectedId = graph.nodes[0].id;
+        let showDiagram = api.get('graph_diagram') === '1';
+        let diagramMounted = false;
+        const mermaid = buildConceptMermaid(graph);
+        const host = el.createDiv({ cls: 'st-book-concept-graph' });
+        const diagramHost = el.createDiv({ cls: 'st-book-concept-diagram' });
+        const syncDiagram = () => {
+          diagramHost.hidden = !showDiagram;
+          if (showDiagram && mermaid && !diagramMounted) {
+            diagramMounted = true;
+            api.mount(diagramHost, { version: 1, kind: 'mermaid', id: `graph_${block.id}`, diagram: mermaid });
+          }
+        };
+
+        const renderGraph = () => {
+          host.empty();
+          const selectedIdx = graph.nodes.findIndex(n => n.id === selectedId);
+          if (selectedIdx >= 0) {
+            visited.add(selectedIdx);
+            api.put('graph_visited', serializeIndexSet(visited));
+          }
+          host.createEl('small', {
+            text: `Concepts: ${graph.nodes.length} · Links: ${graph.edges.length} · Explored: ${visited.size}/${graph.nodes.length}`,
           });
-          const isSelected = node.id === selectedId;
-          btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-          if (isSelected) btn.addClass('is-active');
-        }
-        const activeNode = graph.nodes.find(n => n.id === selectedId) ?? graph.nodes[0];
-        const detail = host.createDiv({ cls: 'st-book-concept-detail' });
-        const scoreSuffix = typeof activeNode.score === 'number' ? ` (${activeNode.score}%)` : '';
-        detail.createEl('strong', { text: `${activeNode.label}${scoreSuffix}` });
-        if (activeNode.description) detail.createEl('p', { text: activeNode.description });
-        const { prerequisites, unlocks } = getConceptNeighbors(graph, activeNode.id);
-        if (prerequisites.length > 0) {
-          const preBar = detail.createDiv({ cls: 'st-book-actions' });
-          preBar.createEl('small', { text: 'Depends on: ' });
-          for (const pre of prerequisites) {
-            action(preBar, pre.label, () => {
-              selectedId = pre.id;
+          const nodeBar = host.createDiv({ cls: 'st-book-actions' });
+          for (const node of graph.nodes) {
+            const badge = node.mastery === 'mastered' ? '✓ ' : node.mastery === 'in_progress' ? '◐ ' : '';
+            const btn = action(nodeBar, `${badge}${node.label}`, () => {
+              selectedId = node.id;
               api.put('graph_selected', selectedId);
               renderGraph();
             });
+            const isSelected = node.id === selectedId;
+            btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+            if (isSelected) btn.addClass('is-active');
           }
-        }
-        if (unlocks.length > 0) {
-          const nextBar = detail.createDiv({ cls: 'st-book-actions' });
-          nextBar.createEl('small', { text: 'Unlocks: ' });
-          for (const next of unlocks) {
-            action(nextBar, next.label, () => {
-              selectedId = next.id;
-              api.put('graph_selected', selectedId);
+          const activeNode = graph.nodes.find(n => n.id === selectedId) ?? graph.nodes[0];
+          const detail = host.createDiv({ cls: 'st-book-concept-detail' });
+          const scoreSuffix = typeof activeNode.score === 'number' ? ` (${activeNode.score}%)` : '';
+          detail.createEl('strong', { text: `${activeNode.label}${scoreSuffix}` });
+          if (activeNode.description) detail.createEl('p', { text: activeNode.description });
+          const { prerequisites, unlocks } = getConceptNeighbors(graph, activeNode.id);
+          if (prerequisites.length > 0) {
+            const preBar = detail.createDiv({ cls: 'st-book-actions' });
+            preBar.createEl('small', { text: 'Depends on: ' });
+            for (const pre of prerequisites) {
+              action(preBar, pre.label, () => {
+                selectedId = pre.id;
+                api.put('graph_selected', selectedId);
+                renderGraph();
+              });
+            }
+          }
+          if (unlocks.length > 0) {
+            const nextBar = detail.createDiv({ cls: 'st-book-actions' });
+            nextBar.createEl('small', { text: 'Unlocks: ' });
+            for (const next of unlocks) {
+              action(nextBar, next.label, () => {
+                selectedId = next.id;
+                api.put('graph_selected', selectedId);
+                renderGraph();
+              });
+            }
+          }
+          if (mermaid) {
+            action(detail, showDiagram ? 'Hide diagram' : 'Show visual diagram', () => {
+              showDiagram = !showDiagram;
+              api.put('graph_diagram', showDiagram ? '1' : '0');
+              syncDiagram();
               renderGraph();
             });
           }
-        }
-        if (mermaid) {
-          action(detail, showDiagram ? 'Hide diagram' : 'Show visual diagram', () => {
-            showDiagram = !showDiagram;
-            api.put('graph_diagram', showDiagram ? '1' : '0');
-            syncDiagram();
-            renderGraph();
-          });
-        }
-        syncDiagram();
+          syncDiagram();
+        };
+        renderGraph();
       };
-      renderGraph();
+      renderRelations();
+      api.subscribeGraph?.(renderRelations);
       break;
     }
 

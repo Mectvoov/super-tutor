@@ -72,6 +72,14 @@ export class ClaudianView extends ItemView implements ZenModeSource {
     return this.learning?.focusKnowledgeGraph(graphId, nodeId) ?? false;
   }
 
+  focusCodingPractice(): boolean {
+    return this.learning?.focusCodingPractice() ?? false;
+  }
+
+  focusInteractiveLab(): boolean {
+    return this.learning?.focusInteractiveLab() ?? false;
+  }
+
   getTeachingContext(conversationId?: string | null): string | undefined {
     return this.learning?.getTeachingContext(conversationId);
   }

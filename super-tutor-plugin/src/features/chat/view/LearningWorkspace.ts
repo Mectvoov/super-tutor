@@ -1,5 +1,10 @@
 import type { App, Component, TFile } from 'obsidian';
 
+import {
+  buildCodingLabContextBlock,
+  type CodingSessionRecord,
+  type LabExperimentRecord,
+} from '@/core/coding/CodingLabModels';
 import type { EvidenceRef } from '@/core/knowledge/EvidenceRef';
 import {
   buildTeachingContextBlock,
@@ -7,6 +12,8 @@ import {
   tracePrerequisiteAncestors,
 } from '@/core/knowledge/KnowledgeGraphModels';
 import type { TutorRuntimeServices } from '@/features/chat/ChatFeatureHost';
+import { CodingPracticePanel } from '@/features/interactive/CodingPracticePanel';
+import { InteractiveLabPanel } from '@/features/interactive/InteractiveLabPanel';
 import type { InteractiveSurfaceRuntime } from '@/features/interactive/InteractiveSurfaceRuntime';
 import { KnowledgeGraphModal } from '@/features/interactive/KnowledgeGraphModal';
 import { KnowledgeGraphPanel, type KnowledgeGraphViewState } from '@/features/interactive/KnowledgeGraphPanel';
@@ -31,7 +38,11 @@ export interface LearningWorkspacePort {
 
 export class LearningWorkspace {
   private panel?: KnowledgeGraphPanel;
+  private codingPanel?: CodingPracticePanel;
+  private labPanel?: InteractiveLabPanel;
   private readonly graphHost: HTMLElement;
+  private readonly codingHost: HTMLElement;
+  private readonly labHost: HTMLElement;
   private readonly readerHost: HTMLElement;
   private readonly dockHost: HTMLElement;
   private readonly dockTab: HTMLButtonElement;
@@ -39,6 +50,8 @@ export class LearningWorkspace {
   private readonly selectionListeners = new Set<() => void>();
   private graphId?: string;
   private nodeId?: string;
+  private activeCodingSession?: CodingSessionRecord;
+  private activeLabExperiment?: LabExperimentRecord;
   private graphScope = '';
   private savedGraphView?: Partial<KnowledgeGraphViewState>;
   private returnChapter?: { readonly id: string; readonly page: number; readonly label: string };
@@ -133,17 +146,23 @@ export class LearningWorkspace {
     const modes = interactive.createDiv({ cls: 'st-kg-toolbar' });
     this.readerHost = interactive.createDiv({ cls: 'st-reader-host' });
     this.graphHost = interactive.createDiv({ cls: 'st-kg-panel' });
+    this.codingHost = interactive.createDiv({ cls: 'st-code-panel' });
+    this.labHost = interactive.createDiv({ cls: 'st-lab-panel' });
     this.dockHost = interactive.createDiv({ cls: 'st-dock-host' });
     this.placeholder = this.readerHost.createEl('p', { text: t('study.expand') });
     modes.createEl('button', { text: 'Reader' }).onclick = () => this.showMode(this.readerHost);
     if (services.knowledgeGraph) {
       modes.createEl('button', { text: 'Knowledge graph' }).onclick = () => this.focusKnowledgeGraph();
     }
+    if (services.codingLab) {
+      modes.createEl('button', { text: 'Coding' }).onclick = () => this.focusCodingPractice();
+      modes.createEl('button', { text: 'Lab' }).onclick = () => this.focusInteractiveLab();
+    }
     this.dockTab = modes.createEl('button', { text: 'Active surface' });
     this.dockTab.onclick = () => this.showMode(this.dockHost);
     this.expandBtn = modes.createEl('button', { text: this.shell.isInteractiveExpanded() ? 'Restore' : 'Expand', attr: { type: 'button' } });
     this.expandBtn.onclick = () => this.toggleInteractiveExpand();
-    this.dockTab.hidden = this.graphHost.hidden = this.dockHost.hidden = true;
+    this.dockTab.hidden = this.graphHost.hidden = this.codingHost.hidden = this.labHost.hidden = this.dockHost.hidden = true;
     this.reader = new BookReader(app, services, port, materials, this.readerHost, this.session, () => this.topicId, () => {
       this.placeholder.hidden = true;
       this.showMode(this.readerHost);
@@ -188,39 +207,93 @@ export class LearningWorkspace {
   }
 
   private showMode(host: HTMLElement): void {
-    for (const pane of [this.readerHost, this.graphHost, this.dockHost]) pane.hidden = pane !== host;
+    for (const pane of [this.readerHost, this.graphHost, this.codingHost, this.labHost, this.dockHost]) pane.hidden = pane !== host;
     this.shell.showInteractive();
   }
 
+  focusCodingPractice(): boolean {
+    if (this.suspended || !this.services.codingLab) return false;
+    this.refresh();
+    if (!this.codingPanel) {
+      this.codingPanel = new CodingPracticePanel(this.services, this.codingHost, {
+        activeTopicId: this.topicId || undefined,
+        onSessionChange: session => { this.activeCodingSession = session; },
+        onSendToTutor: async prompt => {
+          const session = this.session();
+          if (session) await this.port.send(session, prompt);
+        },
+        onAssessed: () => this.renderContext(),
+      });
+      this.codingPanel.mount();
+    } else {
+      this.codingPanel.setActiveTopic(this.topicId || undefined);
+      this.codingPanel.refresh();
+    }
+    this.showMode(this.codingHost);
+    return true;
+  }
+
+  focusInteractiveLab(): boolean {
+    if (this.suspended || !this.services.codingLab) return false;
+    this.refresh();
+    if (!this.labPanel) {
+      this.labPanel = new InteractiveLabPanel(this.services, this.labHost, {
+        activeTopicId: this.topicId || undefined,
+        onExperimentChange: exp => { this.activeLabExperiment = exp; },
+        onOpenGraph: graphId => { this.focusKnowledgeGraph(graphId); },
+        onOpenLearningDashboard: () => this.port.dashboard(),
+        onSendToTutor: async prompt => {
+          const session = this.session();
+          if (session) await this.port.send(session, prompt);
+        },
+        onAssessed: () => this.renderContext(),
+      });
+      this.labPanel.mount();
+    } else {
+      this.labPanel.setActiveTopic(this.topicId || undefined);
+      this.labPanel.refresh();
+    }
+    this.showMode(this.labHost);
+    return true;
+  }
+
   getTeachingContext(conversationId?: string | null): string | undefined {
-    const kg = this.services.knowledgeGraph;
-    if (!kg || this.suspended || !this.graphId) return undefined;
+    if (this.suspended) return undefined;
     if (conversationId !== undefined && conversationId !== this.session()) return undefined;
-    const doc = kg.getGraph(this.graphId);
-    if (!doc) return undefined;
-    const selectedNode = this.nodeId ? doc.nodes.find(n => n.id === this.nodeId) : undefined;
-    const overlay = kg.getMasteryOverlay(doc.id);
-    const prerequisites = selectedNode ? tracePrerequisiteAncestors(doc, selectedNode.id).map(n => n.label) : undefined;
-    const lm = this.services.learningManagement;
-    const topicId = selectedNode?.topicId ?? doc.topicId ?? (this.topicId || undefined);
-    const topic = topicId ? lm?.listTopics().find(t => t.id === topicId) : undefined;
-    const decision = topicId && topic ? lm?.getNextObjective(topicId) : undefined;
-    const inspected = topicId && topic ? this.port.inspect(topicId) : undefined;
-    const dueReviewCount = topicId && topic ? lm?.listAdaptiveReviewQueue(topicId).length : undefined;
-    return buildTeachingContextBlock({
-      graph: doc,
-      selectedNode,
-      exploredLabels: this.exploredNodeLabels,
-      prerequisites,
-      mastery: selectedNode ? overlay.get(selectedNode.id) ?? null : null,
-      recentErrors: inspected?.errors,
-      learningPathGoal: topic?.goal.title,
-      nextObjectiveTitle: decision?.objective?.title,
-      dueReviewCount,
-      lastPracticeSummary: inspected?.last
-        ? `${inspected.last.result ?? 'ungraded'} (${inspected.last.independent && !inspected.last.hintsUsed ? 'independent' : 'assisted'})`
-        : undefined,
+    const parts: string[] = [];
+    const kg = this.services.knowledgeGraph;
+    const doc = kg && this.graphId ? kg.getGraph(this.graphId) : undefined;
+    if (kg && doc) {
+      const selectedNode = this.nodeId ? doc.nodes.find(n => n.id === this.nodeId) : undefined;
+      const overlay = kg.getMasteryOverlay(doc.id);
+      const prerequisites = selectedNode ? tracePrerequisiteAncestors(doc, selectedNode.id).map(n => n.label) : undefined;
+      const lm = this.services.learningManagement;
+      const topicId = selectedNode?.topicId ?? doc.topicId ?? (this.topicId || undefined);
+      const topic = topicId ? lm?.listTopics().find(t => t.id === topicId) : undefined;
+      const decision = topicId && topic ? lm?.getNextObjective(topicId) : undefined;
+      const inspected = topicId && topic ? this.port.inspect(topicId) : undefined;
+      const dueReviewCount = topicId && topic ? lm?.listAdaptiveReviewQueue(topicId).length : undefined;
+      parts.push(buildTeachingContextBlock({
+        graph: doc,
+        selectedNode,
+        exploredLabels: this.exploredNodeLabels,
+        prerequisites,
+        mastery: selectedNode ? overlay.get(selectedNode.id) ?? null : null,
+        recentErrors: inspected?.errors,
+        learningPathGoal: topic?.goal.title,
+        nextObjectiveTitle: decision?.objective?.title,
+        dueReviewCount,
+        lastPracticeSummary: inspected?.last
+          ? `${inspected.last.result ?? 'ungraded'} (${inspected.last.independent && !inspected.last.hintsUsed ? 'independent' : 'assisted'})`
+          : undefined,
+      }));
+    }
+    const codingBlock = buildCodingLabContextBlock({
+      coding: this.codingHost.hidden ? undefined : this.activeCodingSession,
+      experiment: this.labHost.hidden ? undefined : this.activeLabExperiment,
     });
+    if (codingBlock) parts.push(codingBlock);
+    return parts.length > 0 ? parts.join('\n\n') : undefined;
   }
 
   private syncGraph(): void {
@@ -493,6 +566,12 @@ export class LearningWorkspace {
   suspend(): void {
     this.suspended = true;
     this.panel?.dispose();
+    this.codingPanel?.dispose();
+    this.codingPanel = undefined;
+    this.labPanel?.dispose();
+    this.labPanel = undefined;
+    this.activeCodingSession = undefined;
+    this.activeLabExperiment = undefined;
     this.graphScope = '';
     this.savedGraphView = undefined;
     this.returnChapter = undefined;
@@ -685,6 +764,8 @@ export class LearningWorkspace {
 
   dispose(): void {
     this.panel?.dispose();
+    this.codingPanel?.dispose();
+    this.labPanel?.dispose();
     this.reader.dispose();
     this.readRevision++;
     this.revision++;

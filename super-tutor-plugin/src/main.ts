@@ -508,6 +508,28 @@ export default class ClaudianPlugin extends Plugin {
       });
 
       this.addCommand({
+        id: 'open-coding-practice',
+        name: 'Open coding practice workspace',
+        callback: async () => {
+          await this.views.activateView();
+          if (!this.views.getView()?.focusCodingPractice()) {
+            new Notice('Open the learning workspace to use coding practice.');
+          }
+        },
+      });
+
+      this.addCommand({
+        id: 'open-interactive-lab',
+        name: 'Open interactive laboratory workspace',
+        callback: async () => {
+          await this.views.activateView();
+          if (!this.views.getView()?.focusInteractiveLab()) {
+            new Notice('Open the learning workspace to use the interactive laboratory.');
+          }
+        },
+      });
+
+      this.addCommand({
         id: 'locate-in-knowledge-graph',
         name: 'Locate active note in knowledge graph',
         callback: async () => {

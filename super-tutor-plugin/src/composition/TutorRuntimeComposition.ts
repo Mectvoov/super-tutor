@@ -5,6 +5,7 @@ import {
   type SubagentExecutionOutput,
   type SubagentExecutionPort,
 } from '@/app/agents/SubagentDelegationService';
+import { CodingLabService } from '@/app/coding/CodingLabService';
 import { PartnersAndProfilesService } from '@/app/collaboration/PartnersAndProfilesService';
 import { DocumentParserService } from '@/app/knowledge/DocumentParserService';
 import { HybridRetrievalService } from '@/app/knowledge/HybridRetrievalService';
@@ -72,6 +73,7 @@ export interface TutorRuntimeComposition {
   readonly sourceGrounding: SourceGroundingService;
   readonly learningEngine: LearningEngineCoordinator;
   readonly knowledgeGraph: KnowledgeGraphService;
+  readonly codingLab: CodingLabService;
   readonly readingAndBooks: ReadingAndBooksService;
   readonly notebooksAndFlashcards: NotebookAndFlashcardsService;
   readonly questionsAndSolve: QuestionAndSolveService;
@@ -456,6 +458,13 @@ export async function createTutorRuntimeComposition(options: {
     sourceGrounding,
   );
   await knowledgeGraph.load();
+
+  const codingLab = new CodingLabService(
+    scopedAdapter,
+    tutorModelExecutor,
+    memoryTraces,
+  );
+  await codingLab.load();
 
   const readingAndBooks = new ReadingAndBooksService(
     scopedAdapter,
@@ -842,6 +851,7 @@ export async function createTutorRuntimeComposition(options: {
     await knowledgeBases.load();
     await learningEngine.load();
     await knowledgeGraph.reload();
+    await codingLab.reload();
     await readingAndBooks.load();
     await notebooksAndFlashcards.load();
     await questionsAndSolve.load();
@@ -948,6 +958,7 @@ export async function createTutorRuntimeComposition(options: {
     surfacesManagement,
     platformManagement,
     knowledgeGraph,
+    codingLab,
     consultSubagent: (conversationId, args, signal, turnId) => {
       if (!moduleRegistry.isModuleReady('subagent-delegation')) {
         return Promise.resolve({
@@ -1117,6 +1128,7 @@ export async function createTutorRuntimeComposition(options: {
     sourceGrounding,
     learningEngine,
     knowledgeGraph,
+    codingLab,
     readingAndBooks,
     notebooksAndFlashcards,
     questionsAndSolve,

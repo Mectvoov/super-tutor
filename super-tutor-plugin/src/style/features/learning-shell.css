@@ -626,3 +626,59 @@
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
+
+/* Slice 6: Coding Practice & Interactive Laboratory */
+.st-code-panel,
+.st-lab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-normal);
+}
+.st-code-editor-host {
+  min-width: 0;
+}
+.st-code-notice {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.st-code-output pre {
+  margin: 4px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-smaller);
+}
+.st-code-output.is-error {
+  border-color: var(--text-error);
+}
+.st-code-stderr {
+  color: var(--text-error);
+}
+.st-code-test-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-ui-smaller);
+}
+.st-code-test-row.is-fail {
+  color: var(--text-error);
+}
+.st-tok-comment { color: var(--code-comment, var(--text-faint)); font-style: italic; }
+.st-tok-string { color: var(--code-string, var(--color-green, #22863a)); }
+.st-tok-keyword { color: var(--code-keyword, var(--interactive-accent)); font-weight: 600; }
+.st-tok-number { color: var(--code-value, var(--color-orange, #d97706)); }
+.st-tok-builtin { color: var(--code-function, var(--color-blue, #0366d6)); }
+.st-lab-stage {
+  min-width: 0;
+}
+.st-code-panel :is(button, input, select, textarea):focus-visible,
+.st-lab-panel :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}

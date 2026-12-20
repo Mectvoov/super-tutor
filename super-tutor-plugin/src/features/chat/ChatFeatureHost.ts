@@ -6,6 +6,7 @@ import type {
   InteractiveQuestionCard,
 } from '@/core/assessment/DeterministicGrader';
 import type { CapabilityRegistry } from '@/core/capabilities/CapabilityRegistry';
+import type { TutorCodingLabPort } from '@/core/coding/CodingLabModels';
 import type { RagPipelineId } from '@/core/knowledge/Bm25RrfRetriever';
 import type {
   EvidenceRef,
@@ -567,6 +568,7 @@ export interface TutorRuntimeServices {
   readonly surfacesManagement?: TutorSurfacesManagementPort;
   readonly platformManagement?: TutorPlatformManagementPort;
   readonly knowledgeGraph?: TutorKnowledgeGraphPort;
+  readonly codingLab?: TutorCodingLabPort;
   consultSubagent(
     conversationId: string,
     args: SessionToolConsultSubagentArgs,
